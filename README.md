@@ -17,9 +17,9 @@ Tutti gli altri path sono negati (`denyAll`). Il token JWT è firmato HS256, sca
 
 Schema Flyway: `V1__initial_schema.sql` (users, user_profiles, user_goals, training_preferences, body_measurements) e `V2__create_fitness_profiles.sql` (fitness_profiles). Solo `users` e `fitness_profiles` sono usate dal codice.
 
-**Frontend** (React + Vite): una sola pagina con il form di registrazione che chiama `POST /api/v1/auth/register`. Login, gestione del token, onboarding e dashboard non sono ancora presenti nell'interfaccia (l'anteprima dashboard è un placeholder statico).
+**Frontend** (React + Vite): una pagina con due schede, **Accedi** e **Registrati**. Dopo la registrazione si passa al login con l'email già compilata; dopo il login il pannello mostra l'account e la scadenza della sessione, con il pulsante **Esci**. Il token è salvato in `sessionStorage` (sparisce chiudendo la scheda), la sessione si chiude da sola alla scadenza del JWT e viene verificata con `GET /api/v1/users/me` al caricamento. Onboarding e dashboard non sono ancora presenti (l'anteprima dashboard è un placeholder statico).
 
-**Non ancora implementati:** login e sessione lato frontend, logout/refresh token, onboarding nell'interfaccia, API misurazioni, dashboard reale e AI.
+**Non ancora implementati:** refresh token e logout lato server, onboarding nell'interfaccia, API misurazioni, dashboard reale e AI.
 
 ## Prerequisiti
 - Node.js 20+ e npm
@@ -90,7 +90,6 @@ curl -i http://localhost:8080/api/v1/users/me -H "Authorization: Bearer $TOKEN"
 
 ## Prossimi incrementi
 1. Aggiungere la lettura del profilo fitness (`GET /api/v1/fitness/profile`).
-2. Login nel frontend con gestione del token, logout e scadenza.
-3. Onboarding nell'interfaccia; chiarire il rapporto tra le tabelle di V1 non usate e `fitness_profiles`.
-4. API misurazioni autorizzate e trend.
-5. Dashboard reale e test di integrazione.
+2. Onboarding nell'interfaccia; chiarire il rapporto tra le tabelle di V1 non usate e `fitness_profiles`.
+3. API misurazioni autorizzate e trend.
+4. Dashboard reale e test di integrazione.
