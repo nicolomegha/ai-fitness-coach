@@ -57,7 +57,8 @@ public class SecurityConfig {
                                 "/api/v1/users/me",
                                 "/api/v1/fitness/profile",
                                 "/api/v1/measurements",
-                                "/api/v1/measurements/**"
+                                "/api/v1/measurements/**",
+                                "/api/v1/coach/**"
                         ).authenticated()
                         // Tutti gli altri endpoint rimangono bloccati
                         .anyRequest().denyAll()

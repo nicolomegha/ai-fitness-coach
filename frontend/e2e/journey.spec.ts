@@ -31,6 +31,8 @@ test('percorso completo: registrazione, onboarding, misurazioni, uscita', async 
 
   // Primo accesso: dashboard vuota e onboarding.
   await expect(page.getByRole('heading', { name: 'I tuoi progressi' })).toBeVisible();
+  // Scheda del coach presente (non la usiamo: con una chiave API configurata costerebbe).
+  await expect(page.getByRole('region', { name: 'Il tuo coach' })).toContainText('ultimi 90 giorni');
   await expect(page.getByRole('heading', { name: 'Raccontaci di te' })).toBeVisible();
 
   const onboarding = page.locator('form.profile-form');

@@ -69,12 +69,12 @@ class ApiIT {
     void migrationsProduceExpectedSchema() {
         List<String> versions = jdbc.queryForList(
             "select version from flyway_schema_history where success order by installed_rank", String.class);
-        assertEquals(List.of("1", "2", "3", "4"), versions);
+        assertEquals(List.of("1", "2", "3", "4", "5"), versions);
 
         List<String> tables = jdbc.queryForList(
             "select table_name from information_schema.tables where table_schema = 'public' "
                 + "and table_name <> 'flyway_schema_history' order by table_name", String.class);
-        assertEquals(List.of("body_measurements", "fitness_profiles", "users"), tables);
+        assertEquals(List.of("body_measurements", "coach_advice", "fitness_profiles", "users"), tables);
     }
 
     // ---------------------------------------------------------------- auth
@@ -187,6 +187,26 @@ class ApiIT {
 
         assertEquals(400, call(HttpMethod.GET, "/api/v1/measurements?limit=1000", null, alice).getStatusCode().value());
         assertEquals(400, call(HttpMethod.DELETE, "/api/v1/measurements/non-un-uuid", null, alice).getStatusCode().value());
+    }
+
+    // ---------------------------------------------------------------- coach
+
+    @Test
+    void coachWithoutApiKeyAnswersNotConfigured() throws Exception {
+        String token = newUserToken();
+
+        assertEquals(404, call(HttpMethod.GET, "/api/v1/coach/advice/latest", null, token).getStatusCode().value());
+
+        ResponseEntity<String> noProfile = call(HttpMethod.POST, "/api/v1/coach/advice", null, token);
+        assertEquals(409, noProfile.getStatusCode().value());
+        assertEquals("PROFILE_REQUIRED", body(noProfile).get("error").asText());
+
+        putProfile(token, "80.00", "1995-05-10");
+        ResponseEntity<String> res = call(HttpMethod.POST, "/api/v1/coach/advice", null, token);
+        assertEquals(503, res.getStatusCode().value());
+        assertEquals("COACH_NOT_CONFIGURED", body(res).get("error").asText());
+
+        assertEquals(401, call(HttpMethod.POST, "/api/v1/coach/advice", null, null).getStatusCode().value());
     }
 
     // ---------------------------------------------------------------- helper

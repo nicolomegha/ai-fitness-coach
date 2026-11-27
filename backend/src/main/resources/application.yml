@@ -23,3 +23,8 @@ app:
     secret: ${JWT_SECRET}
     expiration-minutes: 60
     issuer: ai-fitness-coach
+  # Coach AI (Claude): senza chiave l'endpoint risponde 503 COACH_NOT_CONFIGURED
+  coach:
+    anthropic-api-key: ${ANTHROPIC_API_KEY:}
+    # Intervallo minimo tra due consigli dello stesso utente (ogni generazione ha un costo)
+    cooldown-minutes: ${COACH_COOLDOWN_MINUTES:10}

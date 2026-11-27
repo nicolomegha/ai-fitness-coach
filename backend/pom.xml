@@ -20,9 +20,18 @@
         <java.version>21</java.version>
         <!-- 1.20.x (default di Spring Boot 3.4.4) usa una versione dell'API Docker non più accettata da Docker 29 -->
         <testcontainers.version>1.21.4</testcontainers.version>
+        <!-- L'SDK Anthropic richiede Jackson 2.19 (Spring Boot 3.4.4 fissa la 2.18) -->
+        <jackson-bom.version>2.19.4</jackson-bom.version>
     </properties>
 
     <dependencies>
+
+        <!-- SDK ufficiale Anthropic per il coach AI (Claude) -->
+        <dependency>
+            <groupId>com.anthropic</groupId>
+            <artifactId>anthropic-java</artifactId>
+            <version>3.3.0</version>
+        </dependency>
 
         <!-- REST API -->
         <dependency>
