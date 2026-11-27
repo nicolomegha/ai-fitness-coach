@@ -101,7 +101,7 @@ class FitnessProfileServiceTest {
     }
 
     private static FitnessProfileRequest request(BigDecimal weight) {
-        return new FitnessProfileRequest(178, weight, LocalDate.of(1995, 6, 15), "MUSCLE_GAIN", "INTERMEDIATE", 4);
+        return new FitnessProfileRequest(178, weight, LocalDate.of(1995, 6, 15), "MUSCLE_GAIN", "INTERMEDIATE", 4, "MALE", "SEDENTARY");
     }
 
     @Test
@@ -121,7 +121,9 @@ class FitnessProfileServiceTest {
                         LocalDate.of(1995, 6, 15),
                         "MUSCLE_GAIN",
                         "INTERMEDIATE",
-                        4
+                        4,
+                        "MALE",
+                        "SEDENTARY"
                 );
 
         when(profiles.findByUser_Id(userId))
@@ -224,7 +226,9 @@ class FitnessProfileServiceTest {
                         LocalDate.of(1995, 6, 15),
                         "MUSCLE_GAIN",
                         "INTERMEDIATE",
-                        4
+                        4,
+                        "MALE",
+                        "SEDENTARY"
                 );
 
         when(profiles.findByUser_Id(userId))
@@ -307,7 +311,9 @@ class FitnessProfileServiceTest {
                         LocalDate.of(1995, 6, 15),
                         "MUSCLE_GAIN",
                         "INTERMEDIATE",
-                        4
+                        4,
+                        "MALE",
+                        "SEDENTARY"
                 );
 
         // L'utente non possiede un profilo.
@@ -350,7 +356,9 @@ class FitnessProfileServiceTest {
                         LocalDate.of(1995, 6, 15),
                         "MUSCLE_GAIN",
                         "INTERMEDIATE",
-                        4
+                        4,
+                        "MALE",
+                        "SEDENTARY"
                 );
 
         IllegalArgumentException exception

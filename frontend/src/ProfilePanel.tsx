@@ -1,12 +1,15 @@
 import { useCallback, useEffect, useState } from 'react';
-import { CalendarDays, Dumbbell, LogOut, Pencil, Ruler, Scale, Target, TrendingUp, UserRound } from 'lucide-react';
+import { CalendarDays, Dumbbell, Footprints, LogOut, Pencil, Ruler, Scale, Target, TrendingUp, UserRound } from 'lucide-react';
 import { statusOf, type Session } from './auth';
 import { ProfileForm } from './ProfileForm';
 import {
+  ACTIVITY_LEVELS,
   GOALS,
   LEVELS,
+  SEXES,
   ageFrom,
   fetchProfile,
+  isIncomplete,
   labelOf,
   saveProfile,
   type FitnessProfile,
@@ -130,8 +133,17 @@ function ProfileSummary({ profile, saved, onEdit }: { profile: FitnessProfile; s
   const stats = [
     { icon: <Ruler size={16} />, label: 'Altezza', value: `${profile.heightCm} cm` },
     { icon: <Scale size={16} />, label: 'Peso', value: `${weight} kg` },
-    { icon: <CalendarDays size={16} />, label: 'Età', value: `${ageFrom(profile.birthDate)} anni` },
+    {
+      icon: <CalendarDays size={16} />,
+      label: 'Età',
+      value: `${ageFrom(profile.birthDate)} anni${profile.sex ? ` · ${labelOf(SEXES, profile.sex)}` : ''}`,
+    },
     { icon: <Dumbbell size={16} />, label: 'Allenamenti', value: `${profile.trainingDaysPerWeek} / settimana` },
+    {
+      icon: <Footprints size={16} />,
+      label: 'Attività',
+      value: profile.activityLevel ? labelOf(ACTIVITY_LEVELS, profile.activityLevel) : 'Da indicare',
+    },
     { icon: <Target size={16} />, label: 'Obiettivo', value: labelOf(GOALS, profile.fitnessGoal) },
     { icon: <TrendingUp size={16} />, label: 'Esperienza', value: labelOf(LEVELS, profile.experienceLevel) },
   ];
@@ -144,6 +156,15 @@ function ProfileSummary({ profile, saved, onEdit }: { profile: FitnessProfile; s
       {saved && (
         <div role="status" className="status">
           Profilo salvato.
+        </div>
+      )}
+      {isIncomplete(profile) && (
+        <div className="status warn">
+          Aggiungi <strong>sesso</strong> e <strong>attività quotidiana</strong>: servono per calcolare calorie e
+          macronutrienti.{' '}
+          <button type="button" className="link-button inline" onClick={onEdit}>
+            Completa ora
+          </button>
         </div>
       )}
       <dl className="stats">

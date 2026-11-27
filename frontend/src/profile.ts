@@ -12,8 +12,23 @@ export const LEVELS = [
   { value: 'ADVANCED', label: 'Avanzato' },
 ] as const;
 
+export const SEXES = [
+  { value: 'MALE', label: 'Uomo' },
+  { value: 'FEMALE', label: 'Donna' },
+] as const;
+
+/** Attività quotidiana ESCLUSI gli allenamenti, che sono contati a parte. */
+export const ACTIVITY_LEVELS = [
+  { value: 'SEDENTARY', label: 'Sedentaria', hint: 'Lavoro da scrivania, pochi spostamenti a piedi' },
+  { value: 'LIGHT', label: 'Leggera', hint: 'Spesso in piedi o a piedi, 5-8 mila passi' },
+  { value: 'ACTIVE', label: 'Attiva', hint: 'Lavoro in movimento, oltre 8 mila passi' },
+  { value: 'VERY_ACTIVE', label: 'Molto attiva', hint: 'Lavoro fisico pesante tutto il giorno' },
+] as const;
+
 export type Goal = (typeof GOALS)[number]['value'];
 export type Level = (typeof LEVELS)[number]['value'];
+export type Sex = (typeof SEXES)[number]['value'];
+export type ActivityLevel = (typeof ACTIVITY_LEVELS)[number]['value'];
 
 /** Limiti identici alla validazione del backend (FitnessProfileRequest). */
 export const LIMITS = {
@@ -32,9 +47,14 @@ export type ProfileInput = {
   fitnessGoal: Goal;
   experienceLevel: Level;
   trainingDaysPerWeek: number;
+  sex: Sex;
+  activityLevel: ActivityLevel;
 };
 
-export type FitnessProfile = ProfileInput & {
+/** Sesso e attività sono `null` nei profili creati prima che esistessero. */
+export type FitnessProfile = Omit<ProfileInput, 'sex' | 'activityLevel'> & {
+  sex: Sex | null;
+  activityLevel: ActivityLevel | null;
   id: string;
   createdAt: string;
   updatedAt: string;
@@ -58,6 +78,11 @@ export async function fetchProfile(token: string): Promise<FitnessProfile | null
 export async function saveProfile(token: string, input: ProfileInput): Promise<FitnessProfile> {
   const { data } = await api.put<FitnessProfile>('/fitness/profile', input, bearer(token));
   return data;
+}
+
+/** Mancano i dati per calcolare gli obiettivi (profili creati prima di sesso e attività). */
+export function isIncomplete(profile: FitnessProfile): boolean {
+  return profile.sex === null || profile.activityLevel === null;
 }
 
 export function labelOf(options: readonly { value: string; label: string }[], value: string): string {

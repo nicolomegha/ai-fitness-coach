@@ -1,10 +1,24 @@
 import React, { useState } from 'react';
 import { ArrowRight } from 'lucide-react';
 import { statusOf } from './auth';
-import { GOALS, LEVELS, LIMITS, ageFrom, yearsAgoIso, type Goal, type Level, type ProfileInput } from './profile';
+import {
+  ACTIVITY_LEVELS,
+  GOALS,
+  LEVELS,
+  LIMITS,
+  SEXES,
+  ageFrom,
+  yearsAgoIso,
+  type ActivityLevel,
+  type FitnessProfile,
+  type Goal,
+  type Level,
+  type ProfileInput,
+  type Sex,
+} from './profile';
 
 type Props = {
-  initial?: ProfileInput | null;
+  initial?: FitnessProfile | null;
   onSubmit: (input: ProfileInput) => Promise<void>;
   onCancel?: () => void;
 };
@@ -18,14 +32,16 @@ export function ProfileForm({ initial, onSubmit, onCancel }: Props) {
   const [goal, setGoal] = useState<Goal | ''>(initial?.fitnessGoal ?? '');
   const [level, setLevel] = useState<Level | ''>(initial?.experienceLevel ?? '');
   const [days, setDays] = useState<number | null>(initial?.trainingDaysPerWeek ?? null);
+  const [sex, setSex] = useState<Sex | ''>(initial?.sex ?? '');
+  const [activity, setActivity] = useState<ActivityLevel | ''>(initial?.activityLevel ?? '');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
     // Campi a scelta: il browser non li valida da solo come i campi numerici.
-    if (!goal || !level || days === null) {
-      setError('Scegli obiettivo, livello e allenamenti a settimana.');
+    if (!sex || !activity || !goal || !level || days === null) {
+      setError('Scegli sesso, attività quotidiana, obiettivo, esperienza e allenamenti a settimana.');
       return;
     }
     const age = ageFrom(birthDate);
@@ -47,6 +63,8 @@ export function ProfileForm({ initial, onSubmit, onCancel }: Props) {
         fitnessGoal: goal,
         experienceLevel: level,
         trainingDaysPerWeek: days,
+        sex,
+        activityLevel: activity,
       });
     } catch (err) {
       setError(
@@ -109,6 +127,45 @@ export function ProfileForm({ initial, onSubmit, onCancel }: Props) {
       <small id="birthDate-hint" className="hint">
         FormaAI è riservata ai maggiorenni.
       </small>
+
+      <fieldset aria-describedby="sex-hint">
+        <legend>Sesso biologico</legend>
+        <div className="choices two">
+          {SEXES.map(o => (
+            <label key={o.value} className="choice">
+              <input type="radio" name="sex" value={o.value} checked={sex === o.value} onChange={() => setSex(o.value)} />
+              <span>{o.label}</span>
+            </label>
+          ))}
+        </div>
+        <small id="sex-hint" className="hint">
+          Serve solo per stimare il metabolismo basale.
+        </small>
+      </fieldset>
+
+      <fieldset aria-describedby="activity-hint">
+        <legend>Attività quotidiana</legend>
+        <div className="choices two">
+          {ACTIVITY_LEVELS.map(o => (
+            <label key={o.value} className="choice">
+              <input
+                type="radio"
+                name="activity"
+                value={o.value}
+                checked={activity === o.value}
+                onChange={() => setActivity(o.value)}
+              />
+              <span className="with-hint">
+                <strong>{o.label}</strong>
+                <small>{o.hint}</small>
+              </span>
+            </label>
+          ))}
+        </div>
+        <small id="activity-hint" className="hint">
+          Lavoro e spostamenti, senza contare gli allenamenti.
+        </small>
+      </fieldset>
 
       <fieldset>
         <legend>Obiettivo</legend>

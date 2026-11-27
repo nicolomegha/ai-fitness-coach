@@ -39,7 +39,9 @@ class FitnessProfileControllerSecurityTest {
               "birthDate": "1995-05-10",
               "fitnessGoal": "MUSCLE_GAIN",
               "experienceLevel": "BEGINNER",
-              "trainingDaysPerWeek": 3
+              "trainingDaysPerWeek": 3,
+              "sex": "FEMALE",
+              "activityLevel": "LIGHT"
             }
             """;
 
@@ -116,7 +118,7 @@ class FitnessProfileControllerSecurityTest {
 
         FitnessProfileResponse profile = new FitnessProfileResponse(
             UUID.randomUUID(), 180, new BigDecimal("75.50"), LocalDate.of(1995, 5, 10),
-            "MUSCLE_GAIN", "BEGINNER", 3, Instant.now(), Instant.now()
+            "MUSCLE_GAIN", "BEGINNER", 3, "FEMALE", "LIGHT", Instant.now(), Instant.now()
         );
 
         when(service.findProfile(userId)).thenReturn(Optional.of(profile));

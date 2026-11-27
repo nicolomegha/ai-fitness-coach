@@ -45,6 +45,16 @@ public record FitnessProfileRequest(
     @NotNull
     @Min(0)
     @Max(7)
-    Integer trainingDaysPerWeek
+    Integer trainingDaysPerWeek,
+
+    // Sesso biologico: entra nella formula del metabolismo basale.
+    @NotNull
+    @Pattern(regexp = "MALE|FEMALE")
+    String sex,
+
+    // Attività quotidiana esclusi gli allenamenti (già contati da trainingDaysPerWeek).
+    @NotNull
+    @Pattern(regexp = "SEDENTARY|LIGHT|ACTIVE|VERY_ACTIVE")
+    String activityLevel
 
 ) {}

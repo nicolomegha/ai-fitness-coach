@@ -40,6 +40,8 @@ test('percorso completo: registrazione, onboarding, misurazioni, uscita', async 
   await onboarding.getByLabel('Altezza (cm)').fill('180');
   await onboarding.getByLabel('Peso (kg)').fill('80');
   await onboarding.getByLabel('Data di nascita').fill('1995-05-10');
+  await onboarding.getByText('Uomo', { exact: true }).click();
+  await onboarding.getByText('Sedentaria', { exact: true }).click();
   await onboarding.getByText('Perdere peso', { exact: true }).click();
   await onboarding.getByText('Intermedio', { exact: true }).click();
   await onboarding.locator('.choices.days').getByText('3', { exact: true }).click();
@@ -47,6 +49,14 @@ test('percorso completo: registrazione, onboarding, misurazioni, uscita', async 
 
   // Il peso dell'onboarding diventa la prima misurazione (peso unico).
   await expect(page.getByRole('heading', { name: 'Tutto pronto.' })).toBeVisible();
+
+  // Obiettivi giornalieri calcolati dal profilo (uomo, 80 kg, sedentario, 3 allenamenti, dimagrimento).
+  const targets = page.getByRole('region', { name: 'Obiettivi giornalieri' });
+  await expect(targets).toContainText('kcal al giorno');
+  await expect(targets).toContainText('160 g'); // proteine: 2 g/kg
+  await expect(targets).toContainText('deficit di');
+  await expectNoHorizontalOverflow(page);
+
   const weightTile = page.locator('.tile').filter({ hasText: 'Peso attuale' });
   await expect(weightTile).toContainText('80');
   await expect(page.getByRole('table')).toContainText('80');
@@ -60,6 +70,8 @@ test('percorso completo: registrazione, onboarding, misurazioni, uscita', async 
 
   await expect(weightTile).toContainText('78,6');
   await expect(weightTile).toContainText('−1,4 kg');
+  // Il peso nuovo aggiorna anche gli obiettivi: 2 g/kg di 78,6 kg = 157 g.
+  await expect(targets).toContainText('157 g');
   await expect(page.locator('.tile').filter({ hasText: 'Vita' })).toContainText('88');
   await expect(page.getByRole('img', { name: /Andamento del peso: da 80 a 78,6 kg/ })).toBeVisible();
   await expect(page.locator('.stats').filter({ hasText: 'Peso' })).toContainText('78,6 kg');
@@ -101,7 +113,10 @@ test('nessuno scorrimento orizzontale della pagina, anche con un\'email lunga', 
 
   // Attende anche il pannello profilo (onboarding), che contiene la riga con l'email.
   await expect(page.locator('.session-bar')).toBeVisible();
+  await expectNoHorizontalOverflow(page);
+});
 
+async function expectNoHorizontalOverflow(page: Page) {
   const overflow = await page.evaluate(() => {
     const width = document.documentElement.clientWidth;
     const wide = [...document.querySelectorAll('body *')]
@@ -111,4 +126,4 @@ test('nessuno scorrimento orizzontale della pagina, anche con un\'email lunga', 
     return { extra: document.documentElement.scrollWidth - width, wide };
   });
   expect(overflow.extra, `elementi oltre il bordo: ${overflow.wide.join(', ')}`).toBeLessThanOrEqual(0);
-});
+}

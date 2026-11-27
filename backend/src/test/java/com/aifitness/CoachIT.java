@@ -78,7 +78,7 @@ class CoachIT {
         String token = newUserToken();
         call(HttpMethod.PUT, "/api/v1/fitness/profile", Map.of(
             "heightCm", 180, "weightKg", new BigDecimal("80.00"), "birthDate", "1995-05-10",
-            "fitnessGoal", "WEIGHT_LOSS", "experienceLevel", "INTERMEDIATE", "trainingDaysPerWeek", 3), token);
+            "fitnessGoal", "WEIGHT_LOSS", "experienceLevel", "INTERMEDIATE", "trainingDaysPerWeek", 3, "sex", "MALE", "activityLevel", "SEDENTARY"), token);
         call(HttpMethod.POST, "/api/v1/measurements", Map.of("weightKg", 78.6, "waistCm", 88), token);
 
         ResponseEntity<String> created = call(HttpMethod.POST, "/api/v1/coach/advice", null, token);
@@ -112,7 +112,7 @@ class CoachIT {
         String token = newUserToken();
         call(HttpMethod.PUT, "/api/v1/fitness/profile", Map.of(
             "heightCm", 170, "weightKg", new BigDecimal("65.00"), "birthDate", "1990-01-01",
-            "fitnessGoal", "MAINTENANCE", "experienceLevel", "BEGINNER", "trainingDaysPerWeek", 2), token);
+            "fitnessGoal", "MAINTENANCE", "experienceLevel", "BEGINNER", "trainingDaysPerWeek", 2, "sex", "FEMALE", "activityLevel", "LIGHT"), token);
 
         ResponseEntity<String> res = call(HttpMethod.POST, "/api/v1/coach/advice", null, token);
         assertEquals(502, res.getStatusCode().value());

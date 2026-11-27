@@ -88,6 +88,8 @@ public class FitnessProfileService {
         profile.setTrainingDaysPerWeek(
             request.trainingDaysPerWeek()
         );
+        profile.setSex(request.sex());
+        profile.setActivityLevel(request.activityLevel());
 
         FitnessProfile saved = profiles.saveAndFlush(profile);
 

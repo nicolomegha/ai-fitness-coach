@@ -61,6 +61,30 @@ public class FitnessProfile {
     @Column(name = "updated_at", nullable = false)
     private Instant updatedAt;
 
+    /** Sesso biologico (MALE/FEMALE): serve alla formula del metabolismo basale. */
+    @Column(name = "sex", length = 10)
+    private String sex;
+
+    /** Attività quotidiana esclusi gli allenamenti: SEDENTARY, LIGHT, ACTIVE, VERY_ACTIVE. */
+    @Column(name = "activity_level", length = 20)
+    private String activityLevel;
+
+    public String getSex() {
+        return sex;
+    }
+
+    public void setSex(String sex) {
+        this.sex = sex;
+    }
+
+    public String getActivityLevel() {
+        return activityLevel;
+    }
+
+    public void setActivityLevel(String activityLevel) {
+        this.activityLevel = activityLevel;
+    }
+
     protected FitnessProfile() {
         // Richiesto da JPA
     }

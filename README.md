@@ -11,7 +11,8 @@ Monorepo iniziale per web app fitness. Non è pronto per produzione.
 | `POST` | `/api/v1/auth/login` | No | Body `{email, password}`. `200` con `{id, email, accessToken, tokenType:"Bearer"}`; `401` con `{"error":"INVALID_CREDENTIALS"}`. |
 | `GET` | `/api/v1/users/me` | Sì (Bearer) | Restituisce `{id, email}` letti dal token. |
 | `GET` | `/api/v1/fitness/profile` | Sì (Bearer) | Profilo fitness dell'utente autenticato. `200` con il profilo; `404` se non è ancora stato compilato. |
-| `PUT` | `/api/v1/fitness/profile` | Sì (Bearer) | Crea/aggiorna il profilo fitness (`heightCm`, `weightKg`, `birthDate`, `fitnessGoal`, `experienceLevel`, `trainingDaysPerWeek`). Tutti obbligatori; `birthDate` deve corrispondere a un'età tra **18 e 120 anni** (l'app è per maggiorenni). Valori non validi → `400`. |
+| `PUT` | `/api/v1/fitness/profile` | Sì (Bearer) | Crea/aggiorna il profilo fitness (`heightCm`, `weightKg`, `birthDate`, `fitnessGoal`, `experienceLevel`, `trainingDaysPerWeek`, `sex` `MALE`/`FEMALE`, `activityLevel` `SEDENTARY`/`LIGHT`/`ACTIVE`/`VERY_ACTIVE`, cioè l'attività quotidiana esclusi gli allenamenti). Tutti obbligatori; `birthDate` deve corrispondere a un'età tra **18 e 120 anni** (l'app è per maggiorenni). Valori non validi → `400`. Nei profili creati prima della V6 `sex` e `activityLevel` possono essere `null`. |
+| `GET` | `/api/v1/fitness/targets` | Sì (Bearer) | Obiettivi giornalieri calcolati al momento dal profilo (vedi "Obiettivi"): calorie, proteine/carboidrati/grassi, fibre, acqua, allenamenti a settimana, più i passaggi del calcolo (`bmrKcal`, `activityFactor`, `tdeeKcal`, `adjustmentKcal`, `expectedWeeklyChangeKg`) e `notes`. `409 PROFILE_REQUIRED` senza profilo; `409 PROFILE_INCOMPLETE` con `missing` se mancano sesso o attività. |
 | `POST` | `/api/v1/measurements` | Sì (Bearer) | Nuova misurazione `{measuredAt?, weightKg?, waistCm?, hipCm?, chestCm?}`: almeno un valore; peso 20–500 kg, circonferenze 30–300 cm; `measuredAt` facoltativo (default: adesso), non nel futuro. `201` con la misurazione e header `Location`. |
 | `GET` | `/api/v1/measurements?limit=100` | Sì (Bearer) | Storico dell'utente dal più recente; `limit` 1–365 (default 100). |
 | `GET` | `/api/v1/measurements/trend?days=30` | Sì (Bearer) | Andamento negli ultimi `days` giorni (7–365, default 30): per ogni metrica `start`, `latest`, `change` (`latest − start`), date e `count`; `null` se nel periodo non ci sono valori. |
@@ -23,7 +24,9 @@ Monorepo iniziale per web app fitness. Non è pronto per produzione.
 
 Tutti gli altri path sono negati (`denyAll`); `/error` è aperto solo perché Spring possa restituire il codice d'errore corretto (es. `400`) invece di `403`, senza esporre dettagli. Il token JWT è firmato HS256, scade dopo 60 minuti e ha issuer `ai-fitness-coach`; non esistono refresh token né logout lato server.
 
-Schema Flyway: `V1__initial_schema.sql` (users e prime tabelle), `V2__create_fitness_profiles.sql` (fitness_profiles), `V3__cleanup_schema.sql` (rimuove le tabelle di V1 mai usate — user_profiles, user_goals, training_preferences — e rende obbligatori i campi del profilo), `V4__weight_from_measurements.sql` (crea la prima misurazione per i profili che non ne hanno e allinea il peso dei profili), `V5__create_coach_advice.sql` (consigli del coach). Tabelle attuali: `users`, `fitness_profiles`, `body_measurements` (misurazioni corporee) e `coach_advice`.
+Schema Flyway: `V1__initial_schema.sql` (users e prime tabelle), `V2__create_fitness_profiles.sql` (fitness_profiles), `V3__cleanup_schema.sql` (rimuove le tabelle di V1 mai usate — user_profiles, user_goals, training_preferences — e rende obbligatori i campi del profilo), `V4__weight_from_measurements.sql` (crea la prima misurazione per i profili che non ne hanno e allinea il peso dei profili), `V5__create_coach_advice.sql` (consigli del coach), `V6__profile_sex_activity.sql` (sesso e attività quotidiana nel profilo, per il fabbisogno calorico). Tabelle attuali: `users`, `fitness_profiles`, `body_measurements` (misurazioni corporee) e `coach_advice`.
+
+**Obiettivi — scheda "Obiettivi giornalieri":** calcolati dal backend (`TargetCalculator`) e mai salvati, quindi seguono sempre l'ultimo peso registrato. Metabolismo basale con la formula Mifflin-St Jeor; fattore di attività = attività quotidiana (1,20 / 1,30 / 1,45 / 1,60) + 0,05 per ogni allenamento settimanale; fabbisogno = metabolismo × fattore. Obiettivo: dimagrimento −20% (al massimo −750 kcal, nessun deficit se il BMI è sotto 18,5), aumento massa +10% (al massimo +300 kcal), mantenimento 0. Soglia minima 1.200 kcal (donna) / 1.500 kcal (uomo). Proteine 2,0 / 1,6 / 1,8 g per kg (dimagrimento / mantenimento / massa), calcolate su un peso di riferimento limitato a BMI 27; grassi al 25% delle calorie (minimo 0,6 g/kg); carboidrati il resto; fibre 14 g ogni 1.000 kcal; acqua 35 ml/kg. Sono stime di partenza: con il diario alimentare potranno essere corrette sul fabbisogno reale osservato.
 
 **Coach — scheda "Il tuo coach" (a regole, gratuita):** il backend stima l'andamento del peso con una retta di regressione sulle ultime 4 settimane (o sui 90 giorni se i dati sono pochi), lo confronta con obiettivo, esperienza e giorni di allenamento e produce sintesi, osservazioni, 2-4 suggerimenti e un'avvertenza se il peso cambia più dell'1% a settimana o se c'è sottopeso con obiettivo di dimagrimento. Nessun servizio esterno, risposta immediata. Il consiglio viene salvato e riletto senza rigenerarlo.
 
@@ -140,6 +143,14 @@ Playwright esegue nel browser vero, su desktop e su telefono (Pixel 7), il perco
 **CI su GitHub Actions** (`.github/workflows/ci.yml`): a ogni push su `main` e a ogni pull request partono tre job — *Backend* (`mvn verify`, con i test di integrazione), *Frontend* (test e build) e, se passano, *End-to-end* (PostgreSQL come servizio, backend dal jar, Playwright con Chromium). In caso di errore i report vengono allegati all'esecuzione.
 
 ## Prossimi incrementi
+Piano per completare l'app (monitoraggio di allenamento e alimentazione sui dati reali):
+- ~~Fase 1: obiettivi giornalieri personalizzati~~ (fatta).
+- Fase 2: diario alimentare, con ricerca alimenti su Open Food Facts e stima dei valori nutrizionali con l'AI da una descrizione libera.
+- Fase 3: diario allenamenti dettagliato (esercizi, serie, ripetizioni, carichi) con piano settimanale generato dal coach.
+- Fase 4: coach e chat che usano anche alimentazione e allenamenti; correzione del fabbisogno sul dato reale osservato.
+- Fase 5: dashboard unificata "Oggi" e "Settimana".
+
+Altro:
 1. Rate limit su login e registrazione, verifica email.
 2. Informativa privacy e consenso esplicito, necessari prima di attivare la chat Groq con utenti reali; limite giornaliero della chat salvato nel database invece che in memoria.
 3. Storico dei consigli e valutazione della loro qualità su un insieme di casi di prova (eval).

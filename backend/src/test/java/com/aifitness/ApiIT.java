@@ -69,7 +69,7 @@ class ApiIT {
     void migrationsProduceExpectedSchema() {
         List<String> versions = jdbc.queryForList(
             "select version from flyway_schema_history where success order by installed_rank", String.class);
-        assertEquals(List.of("1", "2", "3", "4", "5"), versions);
+        assertEquals(List.of("1", "2", "3", "4", "5", "6"), versions);
 
         List<String> tables = jdbc.queryForList(
             "select table_name from information_schema.tables where table_schema = 'public' "
@@ -125,6 +125,40 @@ class ApiIT {
         assertEquals(200, got.getStatusCode().value());
         assertEquals("MUSCLE_GAIN", body(got).get("fitnessGoal").asText());
         assertEquals(0, body(got).get("weightKg").decimalValue().compareTo(new java.math.BigDecimal("80")));
+    }
+
+    // ---------------------------------------------------------------- obiettivi
+
+    @Test
+    void targetsFollowProfileAndLatestWeight() throws Exception {
+        String token = newUserToken();
+        assertEquals(409, call(HttpMethod.GET, "/api/v1/fitness/targets", null, token).getStatusCode().value());
+
+        // Valori non ammessi per i nuovi campi.
+        Map<String, Object> bad = new java.util.HashMap<>(Map.of(
+            "heightCm", 180, "weightKg", 80, "birthDate", "1995-05-10", "fitnessGoal", "MUSCLE_GAIN",
+            "experienceLevel", "BEGINNER", "trainingDaysPerWeek", 3, "sex", "OTHER", "activityLevel", "SEDENTARY"));
+        assertEquals(400, call(HttpMethod.PUT, "/api/v1/fitness/profile", bad, token).getStatusCode().value());
+
+        assertEquals(200, putProfile(token, "80.00", "1995-05-10").getStatusCode().value());
+        JsonNode first = body(call(HttpMethod.GET, "/api/v1/fitness/targets", null, token));
+        assertTrue(first.get("calories").asInt() > 1500);
+        assertEquals(144, first.get("proteinG").asInt()); // aumento massa: 1,8 g/kg * 80
+
+        // Il peso nuovo arriva da una misurazione: gli obiettivi si aggiornano da soli.
+        postMeasurement(token, Map.of("weightKg", 90));
+        JsonNode after = body(call(HttpMethod.GET, "/api/v1/fitness/targets", null, token));
+        // BMI 27,8: proteine sul peso di riferimento a BMI 27 (87,5 kg * 1,8 = 157 g).
+        assertEquals(157, after.get("proteinG").asInt());
+        assertTrue(after.get("calories").asInt() > first.get("calories").asInt());
+
+        // Profili creati prima della V6: mancano sesso e attività.
+        String profileId = body(call(HttpMethod.GET, "/api/v1/fitness/profile", null, token)).get("id").asText();
+        jdbc.update("update fitness_profiles set sex = null, activity_level = null where id = ?::uuid", profileId);
+        ResponseEntity<String> incomplete = call(HttpMethod.GET, "/api/v1/fitness/targets", null, token);
+        assertEquals(409, incomplete.getStatusCode().value());
+        assertEquals("PROFILE_INCOMPLETE", body(incomplete).get("error").asText());
+        assertTrue(body(call(HttpMethod.GET, "/api/v1/fitness/profile", null, token)).get("sex").isNull());
     }
 
     // ---------------------------------------------------------------- peso unico
@@ -269,7 +303,9 @@ class ApiIT {
             "birthDate", birthDate,
             "fitnessGoal", "MUSCLE_GAIN",
             "experienceLevel", "BEGINNER",
-            "trainingDaysPerWeek", 3
+            "trainingDaysPerWeek", 3,
+            "sex", "MALE",
+            "activityLevel", "SEDENTARY"
         ), token);
     }
 
