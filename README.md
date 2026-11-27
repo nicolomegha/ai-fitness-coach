@@ -12,15 +12,19 @@ Monorepo iniziale per web app fitness. Non è pronto per produzione.
 | `GET` | `/api/v1/users/me` | Sì (Bearer) | Restituisce `{id, email}` letti dal token. |
 | `GET` | `/api/v1/fitness/profile` | Sì (Bearer) | Profilo fitness dell'utente autenticato. `200` con il profilo; `404` se non è ancora stato compilato. |
 | `PUT` | `/api/v1/fitness/profile` | Sì (Bearer) | Crea/aggiorna il profilo fitness (`heightCm`, `weightKg`, `birthDate`, `fitnessGoal`, `experienceLevel`, `trainingDaysPerWeek`). Tutti obbligatori; `birthDate` deve corrispondere a un'età tra **18 e 120 anni** (l'app è per maggiorenni). Valori non validi → `400`. |
+| `POST` | `/api/v1/measurements` | Sì (Bearer) | Nuova misurazione `{measuredAt?, weightKg?, waistCm?, hipCm?, chestCm?}`: almeno un valore; peso 20–500 kg, circonferenze 30–300 cm; `measuredAt` facoltativo (default: adesso), non nel futuro. `201` con la misurazione e header `Location`. |
+| `GET` | `/api/v1/measurements?limit=100` | Sì (Bearer) | Storico dell'utente dal più recente; `limit` 1–365 (default 100). |
+| `GET` | `/api/v1/measurements/trend?days=30` | Sì (Bearer) | Andamento negli ultimi `days` giorni (7–365, default 30): per ogni metrica `start`, `latest`, `change` (`latest − start`), date e `count`; `null` se nel periodo non ci sono valori. |
+| `DELETE` | `/api/v1/measurements/{id}` | Sì (Bearer) | Elimina una propria misurazione: `204`; `404` se non esiste o è di un altro utente. |
 | `GET` | `/actuator/health` | No | Health check. |
 
 Tutti gli altri path sono negati (`denyAll`); `/error` è aperto solo perché Spring possa restituire il codice d'errore corretto (es. `400`) invece di `403`, senza esporre dettagli. Il token JWT è firmato HS256, scade dopo 60 minuti e ha issuer `ai-fitness-coach`; non esistono refresh token né logout lato server.
 
-Schema Flyway: `V1__initial_schema.sql` (users e prime tabelle), `V2__create_fitness_profiles.sql` (fitness_profiles), `V3__cleanup_schema.sql` (rimuove le tabelle di V1 mai usate — user_profiles, user_goals, training_preferences — e rende obbligatori i campi del profilo). Tabelle attuali: `users`, `fitness_profiles` e `body_measurements` (ancora senza API, servirà per le misurazioni).
+Schema Flyway: `V1__initial_schema.sql` (users e prime tabelle), `V2__create_fitness_profiles.sql` (fitness_profiles), `V3__cleanup_schema.sql` (rimuove le tabelle di V1 mai usate — user_profiles, user_goals, training_preferences — e rende obbligatori i campi del profilo). Tabelle attuali: `users`, `fitness_profiles` e `body_measurements` (misurazioni corporee).
 
 **Frontend** (React + Vite): una pagina con due schede, **Accedi** e **Registrati**. Dopo la registrazione si passa al login con l'email già compilata; dopo il login il pannello carica il profilo fitness (`GET /api/v1/fitness/profile`): se manca mostra l'**onboarding** (altezza, peso, data di nascita, obiettivo, esperienza, allenamenti a settimana, con gli stessi limiti del backend), altrimenti un riepilogo con **Modifica profilo**. Email e **Esci** sono sempre in fondo al pannello. Il token è salvato in `sessionStorage` (sparisce chiudendo la scheda), la sessione si chiude da sola alla scadenza del JWT e se il backend risponde `401`. La dashboard non è ancora presente (l'anteprima è un placeholder statico).
 
-**Non ancora implementati:** refresh token e logout lato server, API misurazioni, dashboard reale e AI.
+**Non ancora implementati:** refresh token e logout lato server, interfaccia per le misurazioni (l'API esiste), dashboard reale e AI.
 
 ## Prerequisiti
 - Node.js 20+ e npm
@@ -80,6 +84,12 @@ Chiamata autenticata con il token:
 TOKEN="<accessToken ottenuto dal login>"
 curl -i http://localhost:8080/api/v1/users/me -H "Authorization: Bearer $TOKEN"
 ```
+Misurazioni:
+```bash
+curl -i -X POST http://localhost:8080/api/v1/measurements -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' -d '{"weightKg":77.2,"waistCm":87}'
+curl -s http://localhost:8080/api/v1/measurements -H "Authorization: Bearer $TOKEN"
+curl -s "http://localhost:8080/api/v1/measurements/trend?days=30" -H "Authorization: Bearer $TOKEN"
+```
 
 ## Limitazioni e sicurezza
 - **Solo sviluppo locale.** Le credenziali in `.env` sono dimostrative; non committare mai `.env`.
@@ -90,5 +100,5 @@ curl -i http://localhost:8080/api/v1/users/me -H "Authorization: Bearer $TOKEN"
 - Non sono stati eseguiti test end-to-end.
 
 ## Prossimi incrementi
-1. API misurazioni autorizzate e trend (su `body_measurements`).
-2. Dashboard reale e test di integrazione.
+1. Dashboard reale nel frontend: inserimento misurazioni, storico e grafico dell'andamento.
+2. Test di integrazione con un database reale (es. Testcontainers).
