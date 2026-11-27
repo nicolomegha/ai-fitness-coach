@@ -49,28 +49,21 @@ class CoachControllerSecurityTest {
     @Test
     void returnsGeneratedAdvice() throws Exception {
         when(service.generate(USER_ID)).thenReturn(new CoachAdviceResponse(
-            UUID.randomUUID(), Instant.now(), "claude-opus-5-5",
+            UUID.randomUUID(), Instant.now(), "claude-opus-5-5", "AI",
             new CoachAdvice("Ottimo lavoro.", List.of("a"), List.of(new CoachAdvice.Suggestion("t", "d")), ""),
             Instant.now().plusSeconds(600)));
 
         mockMvc.perform(post("/api/v1/coach/advice").with(user()))
             .andExpect(status().isCreated())
             .andExpect(jsonPath("$.advice.summary").value("Ottimo lavoro."))
-            .andExpect(jsonPath("$.advice.suggestions[0].title").value("t"));
+            .andExpect(jsonPath("$.advice.suggestions[0].title").value("t"))
+            .andExpect(jsonPath("$.source").value("AI"));
     }
 
     @Test
     void latestIs404WhenNoAdviceYet() throws Exception {
         when(service.latest(USER_ID)).thenReturn(Optional.empty());
         mockMvc.perform(get("/api/v1/coach/advice/latest").with(user())).andExpect(status().isNotFound());
-    }
-
-    @Test
-    void mapsErrorsToReadableCodes() throws Exception {
-        when(service.generate(USER_ID)).thenThrow(new CoachClient.NotConfiguredException());
-        mockMvc.perform(post("/api/v1/coach/advice").with(user()))
-            .andExpect(status().isServiceUnavailable())
-            .andExpect(jsonPath("$.error").value("COACH_NOT_CONFIGURED"));
     }
 
     @Test

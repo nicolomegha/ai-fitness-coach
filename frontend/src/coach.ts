@@ -13,6 +13,8 @@ export type CoachAdviceResponse = {
   id: string;
   createdAt: string;
   model: string;
+  /** RULES = coach gratuito a regole; AI = Claude (attivo solo se il server ha una chiave API). */
+  source: 'RULES' | 'AI';
   advice: CoachAdvice;
   /** Da quando si può chiedere un nuovo consiglio. */
   nextAvailableAt: string;

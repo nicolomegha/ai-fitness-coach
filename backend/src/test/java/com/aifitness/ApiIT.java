@@ -192,7 +192,7 @@ class ApiIT {
     // ---------------------------------------------------------------- coach
 
     @Test
-    void coachWithoutApiKeyAnswersNotConfigured() throws Exception {
+    void withoutApiKeyTheFreeRuleBasedCoachAnswers() throws Exception {
         String token = newUserToken();
 
         assertEquals(404, call(HttpMethod.GET, "/api/v1/coach/advice/latest", null, token).getStatusCode().value());
@@ -202,9 +202,19 @@ class ApiIT {
         assertEquals("PROFILE_REQUIRED", body(noProfile).get("error").asText());
 
         putProfile(token, "80.00", "1995-05-10");
+        String twoWeeksAgo = Instant.now().minus(14, ChronoUnit.DAYS).toString();
+        postMeasurement(token, Map.of("measuredAt", twoWeeksAgo, "weightKg", 81.0));
+
         ResponseEntity<String> res = call(HttpMethod.POST, "/api/v1/coach/advice", null, token);
-        assertEquals(503, res.getStatusCode().value());
-        assertEquals("COACH_NOT_CONFIGURED", body(res).get("error").asText());
+        assertEquals(201, res.getStatusCode().value());
+        JsonNode advice = body(res);
+        assertEquals("RULES", advice.get("source").asText());
+        assertEquals("rules-v1", advice.get("model").asText());
+        assertTrue(advice.get("advice").get("summary").asText().length() > 10);
+        assertTrue(advice.get("advice").get("suggestions").size() >= 2);
+
+        // Gratuito: nessun intervallo minimo, si può chiedere di nuovo subito.
+        assertEquals(201, call(HttpMethod.POST, "/api/v1/coach/advice", null, token).getStatusCode().value());
 
         assertEquals(401, call(HttpMethod.POST, "/api/v1/coach/advice", null, null).getStatusCode().value());
     }

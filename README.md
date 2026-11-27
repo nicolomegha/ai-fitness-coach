@@ -16,15 +16,19 @@ Monorepo iniziale per web app fitness. Non è pronto per produzione.
 | `GET` | `/api/v1/measurements?limit=100` | Sì (Bearer) | Storico dell'utente dal più recente; `limit` 1–365 (default 100). |
 | `GET` | `/api/v1/measurements/trend?days=30` | Sì (Bearer) | Andamento negli ultimi `days` giorni (7–365, default 30): per ogni metrica `start`, `latest`, `change` (`latest − start`), date e `count`; `null` se nel periodo non ci sono valori. |
 | `DELETE` | `/api/v1/measurements/{id}` | Sì (Bearer) | Elimina una propria misurazione: `204`; `404` se non esiste o è di un altro utente. |
-| `GET` | `/api/v1/coach/advice/latest` | Sì (Bearer) | Ultimo consiglio del coach AI: `200`, oppure `404` se non ne è mai stato generato uno. |
-| `POST` | `/api/v1/coach/advice` | Sì (Bearer) | Genera un nuovo consiglio (vedi "Coach AI"): `201`; `409 PROFILE_REQUIRED`; `429 COACH_COOLDOWN` con `Retry-After`; `503 COACH_NOT_CONFIGURED` senza chiave API; `502 COACH_UNAVAILABLE` se il servizio AI fallisce. |
+| `GET` | `/api/v1/coach/advice/latest` | Sì (Bearer) | Ultimo consiglio del coach: `200`, oppure `404` se non ne è mai stato generato uno. |
+| `POST` | `/api/v1/coach/advice` | Sì (Bearer) | Genera un nuovo consiglio (vedi "Coach"): `201` con `source` `RULES` o `AI`; `409 PROFILE_REQUIRED`; solo con Claude `429 COACH_COOLDOWN` con `Retry-After` e `502 COACH_UNAVAILABLE` se il servizio AI fallisce. |
 | `GET` | `/actuator/health` | No | Health check. |
 
 Tutti gli altri path sono negati (`denyAll`); `/error` è aperto solo perché Spring possa restituire il codice d'errore corretto (es. `400`) invece di `403`, senza esporre dettagli. Il token JWT è firmato HS256, scade dopo 60 minuti e ha issuer `ai-fitness-coach`; non esistono refresh token né logout lato server.
 
 Schema Flyway: `V1__initial_schema.sql` (users e prime tabelle), `V2__create_fitness_profiles.sql` (fitness_profiles), `V3__cleanup_schema.sql` (rimuove le tabelle di V1 mai usate — user_profiles, user_goals, training_preferences — e rende obbligatori i campi del profilo), `V4__weight_from_measurements.sql` (crea la prima misurazione per i profili che non ne hanno e allinea il peso dei profili), `V5__create_coach_advice.sql` (consigli del coach). Tabelle attuali: `users`, `fitness_profiles`, `body_measurements` (misurazioni corporee) e `coach_advice`.
 
-**Coach AI:** `POST /api/v1/coach/advice` invia a Claude (`claude-opus-5-5`, SDK Java ufficiale `com.anthropic:anthropic-java`) un riepilogo in testo del profilo (età, altezza, peso, obiettivo, esperienza, giorni di allenamento) e delle misurazioni degli ultimi 90 giorni — **niente email, nome o identificativi** — e riceve un consiglio in italiano con output strutturato (sintesi, osservazioni, suggerimenti, eventuale avvertenza), garantito conforme allo schema di `CoachAdvice`. Il system prompt vieta diagnosi, farmaci e diete drastiche e chiede di segnalare variazioni di peso troppo rapide. È attivo il fallback lato server se il modello rifiuta la richiesta. Il consiglio viene salvato e riletto senza rigenerarlo; tra due generazioni dello stesso utente c'è un intervallo minimo (default 10 minuti), perché ogni chiamata ha un costo. Senza `ANTHROPIC_API_KEY` il resto dell'app funziona e il coach risponde `503 COACH_NOT_CONFIGURED`.
+**Coach:** due implementazioni dietro la stessa API, scelte **solo da configurazione** (nessuna modifica al codice per passare dall'una all'altra in rilascio):
+- **A regole (predefinito, gratuito):** il backend stima l'andamento del peso con una retta di regressione sulle ultime 4 settimane (o sui 90 giorni se i dati sono pochi), lo confronta con obiettivo, esperienza e giorni di allenamento e produce sintesi, osservazioni, 2-4 suggerimenti e un'avvertenza se il peso cambia più dell'1% a settimana o se c'è sottopeso con obiettivo di dimagrimento. Nessun servizio esterno, risposta immediata, nessun intervallo minimo.
+- **Claude (facoltativo, a pagamento):** con `ANTHROPIC_API_KEY` impostata, invia a `claude-opus-5-5` (SDK Java ufficiale `com.anthropic:anthropic-java`) gli stessi dati come testo — **niente email, nome o identificativi** — e riceve un consiglio con output strutturato garantito conforme a `CoachAdvice`. Il system prompt vieta diagnosi, farmaci e diete drastiche; è attivo il fallback lato server in caso di rifiuto. Tra due consigli dello stesso utente c'è un intervallo minimo (default 10 minuti) per contenere i costi.
+
+`COACH_PROVIDER`: `auto` (default: Claude se c'è la chiave, altrimenti a regole), `rules` (sempre gratuito, anche con la chiave), `anthropic` (sempre Claude: il backend non parte senza chiave). Ogni consiglio viene salvato e riletto senza rigenerarlo; l'interfaccia indica se è "Automatico" o "AI · Claude".
 
 **Peso unico:** la fonte di verità del peso sono le misurazioni; `fitness_profiles.weight_kg` ne è una copia allineata dal backend. Una nuova misurazione con il peso, se è la più recente, aggiorna il profilo (una retrodatata no); eliminando l'ultima, il profilo torna alla precedente. Salvare il profilo con un peso diverso dall'ultima misurazione crea una misurazione di adesso (così il peso dell'onboarding compare nel grafico).
 
@@ -53,8 +57,9 @@ cp .env.example .env
 | `JWT_SECRET` | backend (`app.jwt.secret`) | Obbligatoria: stringa Base64 che decodifica ad almeno 32 byte, altrimenti il backend non parte. |
 | `DB_URL` | backend | Facoltativa. Default `jdbc:postgresql://localhost:5433/fitness` (porta esposta da Compose). |
 | `DB_USER` | backend | Facoltativa. Default `fitness`. |
-| `ANTHROPIC_API_KEY` | backend (`app.coach.anthropic-api-key`) | Facoltativa: abilita il coach AI. Si crea su console.anthropic.com; ogni consiglio generato è a pagamento. |
-| `COACH_COOLDOWN_MINUTES` | backend | Facoltativa. Minuti minimi tra due consigli dello stesso utente (default `10`). |
+| `ANTHROPIC_API_KEY` | backend (`app.coach.anthropic-api-key`) | Facoltativa: con `COACH_PROVIDER=auto` attiva il coach Claude al posto di quello a regole. Si crea su console.anthropic.com; ogni consiglio con Claude è a pagamento. |
+| `COACH_PROVIDER` | backend | Facoltativa: `auto` (default), `rules` o `anthropic` (vedi "Coach"). |
+| `COACH_COOLDOWN_MINUTES` | backend | Facoltativa. Minuti minimi tra due consigli con Claude dello stesso utente (default `10`). |
 
 Docker Compose legge `.env` automaticamente. **Il backend no:** `application.yml` non importa il file `.env`, quindi con `mvn spring-boot:run` le variabili vanno impostate nella shell prima dell'avvio. Esempio PowerShell (stessi valori del tuo `.env`):
 ```powershell
@@ -109,8 +114,8 @@ curl -s "http://localhost:8080/api/v1/measurements/trend?days=30" -H "Authorizat
 - JWT stateless senza revoca, logout o refresh token: un token resta valido fino alla scadenza (60 minuti).
 - CSRF è disabilitato perché l'API usa solo token Bearer; andrà rivisto se si passerà a cookie.
 - Il database contiene dati personali: non usare dati sanitari reali durante lo sviluppo iniziale.
-- Con il coach attivo, profilo e misurazioni (senza dati identificativi) vengono inviati ad Anthropic: prima di un uso reale servono informativa privacy e consenso per i dati relativi alla salute.
-- I consigli del coach sono generati dall'AI e non sostituiscono un medico; l'interfaccia lo dice esplicitamente.
+- Il coach a regole non invia dati all'esterno. Con il coach Claude, profilo e misurazioni (senza dati identificativi) vengono inviati ad Anthropic: prima di attivarlo con utenti reali servono informativa privacy e consenso per i dati relativi alla salute.
+- I consigli del coach (a regole o AI) non sostituiscono un medico; l'interfaccia lo dice esplicitamente.
 
 ## Test
 **Backend** (cartella `backend`):
@@ -137,5 +142,5 @@ Playwright esegue nel browser vero, su desktop e su telefono (Pixel 7), il perco
 
 ## Prossimi incrementi
 1. Rate limit su login e registrazione, verifica email.
-2. Informativa privacy e consenso esplicito prima del primo consiglio del coach.
+2. Informativa privacy e consenso esplicito, necessari prima di attivare il coach Claude con utenti reali.
 3. Storico dei consigli e valutazione della loro qualità su un insieme di casi di prova (eval).

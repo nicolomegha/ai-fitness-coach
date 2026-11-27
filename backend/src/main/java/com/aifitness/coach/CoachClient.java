@@ -1,21 +1,22 @@
 package com.aifitness.coach;
 
 /**
- * Genera un consiglio a partire dal riepilogo dei dati dell'utente.
- * Interfaccia separata dall'SDK, così service e test non dipendono da chiamate reali (a pagamento).
+ * Genera un consiglio a partire dai dati dell'utente. Due implementazioni:
+ * {@link RuleBasedCoachClient} (gratuita, predefinita) e {@link AnthropicCoachClient} (Claude, a pagamento).
+ * La scelta avviene in {@link CoachConfig} solo tramite variabili d'ambiente.
  */
 public interface CoachClient {
 
-    /** Risultato con il modello che ha effettivamente risposto (può cambiare in caso di fallback). */
+    /**
+     * @param model identificativo di chi ha risposto: un modello Claude, oppure "rules-…" per il coach a regole
+     */
     record Result(CoachAdvice advice, String model) {}
 
-    Result generate(String userData);
+    Result generate(CoachInput input);
 
-    /** Il coach non è configurato (manca ANTHROPIC_API_KEY). */
-    class NotConfiguredException extends RuntimeException {
-        public NotConfiguredException() {
-            super("Coach AI not configured");
-        }
+    /** Se ogni generazione ha un costo: in quel caso si applica l'intervallo minimo tra due richieste. */
+    default boolean hasCost() {
+        return true;
     }
 
     /** Il servizio AI non ha prodotto un consiglio utilizzabile (errore, rifiuto, risposta troncata). */

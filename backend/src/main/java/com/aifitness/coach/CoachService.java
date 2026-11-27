@@ -1,6 +1,5 @@
 package com.aifitness.coach;
 
-import java.math.BigDecimal;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
@@ -8,7 +7,6 @@ import java.time.LocalDate;
 import java.time.Period;
 import java.time.ZoneId;
 import java.util.List;
-import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
@@ -27,20 +25,9 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 @Service
 public class CoachService {
 
-    /** Periodo di misurazioni inviato al coach. */
+    /** Periodo di misurazioni passato al coach. */
     static final Duration HISTORY = Duration.ofDays(90);
-    /** Tetto alle righe inviate, per tenere la richiesta piccola anche con molte misurazioni. */
-    static final int MAX_ROWS = 120;
     private static final ZoneId ZONE = ZoneId.of("Europe/Rome");
-
-    private static final Map<String, String> GOALS = Map.of(
-        "WEIGHT_LOSS", "perdere peso",
-        "MAINTENANCE", "mantenersi",
-        "MUSCLE_GAIN", "aumentare massa muscolare");
-    private static final Map<String, String> LEVELS = Map.of(
-        "BEGINNER", "principiante",
-        "INTERMEDIATE", "intermedio",
-        "ADVANCED", "avanzato");
 
     private final CoachClient coach;
     private final CoachAdviceRepository advices;
@@ -76,17 +63,19 @@ public class CoachService {
     }
 
     /**
-     * Genera un nuovo consiglio. Non è transazionale di proposito: la chiamata al modello dura
-     * secondi e non deve tenere aperta una transazione sul database.
+     * Genera un nuovo consiglio. Non è transazionale di proposito: con il coach AI la chiamata
+     * dura secondi e non deve tenere aperta una transazione sul database.
      */
     public CoachAdviceResponse generate(UUID userId) {
         Instant now = clock.instant();
-        advices.findFirstByUserIdOrderByCreatedAtDesc(userId).ifPresent(last -> {
-            Instant next = last.getCreatedAt().plus(cooldown);
-            if (now.isBefore(next)) {
-                throw new CooldownException(Duration.between(now, next).toSeconds() + 1);
-            }
-        });
+        if (coach.hasCost()) {
+            advices.findFirstByUserIdOrderByCreatedAtDesc(userId).ifPresent(last -> {
+                Instant next = last.getCreatedAt().plus(cooldown);
+                if (now.isBefore(next)) {
+                    throw new CooldownException(Duration.between(now, next).toSeconds() + 1);
+                }
+            });
+        }
 
         FitnessProfile profile = profiles.findByUser_Id(userId).orElseThrow(ProfileRequiredException::new);
 
@@ -96,7 +85,7 @@ public class CoachService {
         try {
             List<BodyMeasurement> recent = measurements
                 .findByUserIdAndMeasuredAtGreaterThanEqualOrderByMeasuredAtAsc(userId, now.minus(HISTORY));
-            CoachClient.Result result = coach.generate(describe(profile, recent, now));
+            CoachClient.Result result = coach.generate(input(profile, recent, now));
 
             CoachAdviceEntity saved = advices.saveAndFlush(
                 new CoachAdviceEntity(userId, now, result.model(), json.writeValueAsString(result.advice())));
@@ -108,50 +97,33 @@ public class CoachService {
         }
     }
 
-    /** Riepilogo dei dati in testo semplice: contiene solo numeri, date e valori ammessi (nessun testo libero). */
-    String describe(FitnessProfile p, List<BodyMeasurement> chronological, Instant now) {
+    static CoachInput input(FitnessProfile p, List<BodyMeasurement> chronological, Instant now) {
         LocalDate today = LocalDate.ofInstant(now, ZONE);
-        StringBuilder sb = new StringBuilder();
-        sb.append("Data di oggi: ").append(today).append("\n\n");
-        sb.append("Profilo:\n");
-        sb.append("- età: ").append(Period.between(p.getBirthDate(), today).getYears()).append(" anni\n");
-        sb.append("- altezza: ").append(p.getHeightCm()).append(" cm\n");
-        sb.append("- peso attuale: ").append(fmt(p.getWeightKg())).append(" kg\n");
-        sb.append("- obiettivo: ").append(GOALS.getOrDefault(p.getFitnessGoal(), p.getFitnessGoal())).append("\n");
-        sb.append("- esperienza: ").append(LEVELS.getOrDefault(p.getExperienceLevel(), p.getExperienceLevel())).append("\n");
-        sb.append("- allenamenti a settimana: ").append(p.getTrainingDaysPerWeek()).append("\n\n");
-
-        List<BodyMeasurement> rows = chronological.size() > MAX_ROWS
-            ? chronological.subList(chronological.size() - MAX_ROWS, chronological.size())
-            : chronological;
-        sb.append("Misurazioni degli ultimi ").append(HISTORY.toDays()).append(" giorni (")
-            .append(rows.size()).append(", dalla più vecchia; '-' = non misurato):\n");
-        if (rows.isEmpty()) {
-            sb.append("nessuna\n");
-        }
-        sb.append(rows.isEmpty() ? "" : "data | peso kg | vita cm | fianchi cm | petto cm\n");
-        for (BodyMeasurement m : rows) {
-            sb.append(LocalDate.ofInstant(m.getMeasuredAt(), ZONE)).append(" | ")
-                .append(fmt(m.getWeightKg())).append(" | ")
-                .append(fmt(m.getWaistCm())).append(" | ")
-                .append(fmt(m.getHipCm())).append(" | ")
-                .append(fmt(m.getChestCm())).append("\n");
-        }
-        return sb.toString();
-    }
-
-    private static String fmt(BigDecimal value) {
-        return value == null ? "-" : value.stripTrailingZeros().toPlainString();
+        return new CoachInput(
+            today,
+            Period.between(p.getBirthDate(), today).getYears(),
+            p.getHeightCm(),
+            p.getWeightKg(),
+            p.getFitnessGoal(),
+            p.getExperienceLevel(),
+            p.getTrainingDaysPerWeek(),
+            chronological.stream()
+                .map(m -> new CoachInput.Point(
+                    LocalDate.ofInstant(m.getMeasuredAt(), ZONE),
+                    m.getWeightKg(), m.getWaistCm(), m.getHipCm(), m.getChestCm()))
+                .toList());
     }
 
     private CoachAdviceResponse toResponse(CoachAdviceEntity e) {
+        boolean rules = e.getModel().startsWith("rules");
         try {
             return new CoachAdviceResponse(
                 e.getId(),
                 e.getCreatedAt(),
                 e.getModel(),
+                rules ? "RULES" : "AI",
                 json.readValue(e.getContent(), CoachAdvice.class),
-                e.getCreatedAt().plus(cooldown));
+                coach.hasCost() ? e.getCreatedAt().plus(cooldown) : e.getCreatedAt());
         } catch (JsonProcessingException ex) {
             throw new IllegalStateException("Corrupted coach advice " + e.getId(), ex);
         }

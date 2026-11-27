@@ -23,8 +23,10 @@ app:
     secret: ${JWT_SECRET}
     expiration-minutes: 60
     issuer: ai-fitness-coach
-  # Coach AI (Claude): senza chiave l'endpoint risponde 503 COACH_NOT_CONFIGURED
+  # Coach: a regole (gratuito) oppure Claude se è impostata ANTHROPIC_API_KEY
   coach:
+    # auto = Claude se c'è la chiave, altrimenti a regole; rules = sempre gratuito; anthropic = sempre Claude
+    provider: ${COACH_PROVIDER:auto}
     anthropic-api-key: ${ANTHROPIC_API_KEY:}
-    # Intervallo minimo tra due consigli dello stesso utente (ogni generazione ha un costo)
+    # Intervallo minimo tra due consigli con Claude (ogni generazione ha un costo); non vale per il coach a regole
     cooldown-minutes: ${COACH_COOLDOWN_MINUTES:10}

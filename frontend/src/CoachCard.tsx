@@ -90,13 +90,20 @@ export function CoachCard({ session, onUnauthorized }: Props) {
         <h3 id="coach-title">
           <Sparkles size={18} aria-hidden="true" /> Il tuo coach
         </h3>
-        {latest && <span className="card-sub">consiglio del {dateTimeOf(latest.createdAt)}</span>}
+        {latest && (
+          <span className="card-sub">
+            <span className={`coach-badge ${latest.source === 'AI' ? 'ai' : ''}`}>
+              {latest.source === 'AI' ? 'AI · Claude' : 'Automatico'}
+            </span>{' '}
+            {dateTimeOf(latest.createdAt)}
+          </span>
+        )}
       </div>
 
       {busy ? (
         <div className="coach-thinking" role="status">
           <span className="dot-pulse" aria-hidden="true" />
-          Il coach sta analizzando profilo e misurazioni… può volerci fino a un minuto.
+          Il coach sta analizzando profilo e misurazioni…
         </div>
       ) : advice ? (
         <div className="coach-body">
@@ -157,7 +164,11 @@ export function CoachCard({ session, onUnauthorized }: Props) {
         </button>
         {waiting && !busy && <span className="card-sub">disponibile dalle {timeOf(new Date(availableAt).toISOString())}</span>}
       </div>
-      <p className="coach-disclaimer">Consigli generati dall'AI: non sostituiscono il parere di un medico.</p>
+      <p className="coach-disclaimer">
+        {latest?.source === 'AI'
+          ? "Consigli generati dall'AI: non sostituiscono il parere di un medico."
+          : 'Consigli automatici basati sui tuoi dati: non sostituiscono il parere di un medico.'}
+      </p>
     </section>
   );
 }

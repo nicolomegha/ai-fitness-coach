@@ -41,11 +41,6 @@ public class CoachController {
 
     // Errori con un codice leggibile dal frontend (server.error.include-message=never nasconde i messaggi).
 
-    @ExceptionHandler(CoachClient.NotConfiguredException.class)
-    ResponseEntity<Map<String, Object>> notConfigured() {
-        return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE).body(Map.of("error", "COACH_NOT_CONFIGURED"));
-    }
-
     @ExceptionHandler(CoachService.ProfileRequiredException.class)
     ResponseEntity<Map<String, Object>> profileRequired() {
         return ResponseEntity.status(HttpStatus.CONFLICT).body(Map.of("error", "PROFILE_REQUIRED"));

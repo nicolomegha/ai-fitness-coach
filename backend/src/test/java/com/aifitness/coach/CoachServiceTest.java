@@ -4,7 +4,6 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
@@ -26,6 +25,8 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.mockito.junit.jupiter.MockitoSettings;
+import org.mockito.quality.Strictness;
 
 import com.aifitness.auth.User;
 import com.aifitness.fitness.FitnessProfile;
@@ -36,6 +37,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.datatype.jsr310.JavaTimeModule;
 
 @ExtendWith(MockitoExtension.class)
+@MockitoSettings(strictness = Strictness.LENIENT)
 class CoachServiceTest {
 
     private static final Instant NOW = Instant.parse("2026-11-27T10:00:00Z");
@@ -58,6 +60,8 @@ class CoachServiceTest {
     @BeforeEach
     void setUp() {
         service = new CoachService(coach, advices, profiles, measurements, json, Clock.fixed(NOW, ZoneOffset.UTC), 10);
+        when(coach.hasCost()).thenReturn(true);
+        when(advices.saveAndFlush(any(CoachAdviceEntity.class))).thenAnswer(i -> i.getArgument(0));
     }
 
     @Test
@@ -66,13 +70,12 @@ class CoachServiceTest {
         when(profiles.findByUser_Id(userId)).thenReturn(Optional.of(profile()));
         when(measurements.findByUserIdAndMeasuredAtGreaterThanEqualOrderByMeasuredAtAsc(userId, NOW.minus(Duration.ofDays(90))))
             .thenReturn(List.of());
-        when(coach.generate(anyString())).thenReturn(new CoachClient.Result(ADVICE, "claude-opus-5-5"));
-        when(advices.saveAndFlush(any(CoachAdviceEntity.class))).thenAnswer(i -> i.getArgument(0));
+        when(coach.generate(any())).thenReturn(new CoachClient.Result(ADVICE, "claude-opus-5-5"));
 
         CoachAdviceResponse response = service.generate(userId);
 
         assertEquals("Stai andando bene.", response.advice().summary());
-        assertEquals("claude-opus-5-5", response.model());
+        assertEquals("AI", response.source());
         assertEquals(NOW.plus(Duration.ofMinutes(10)), response.nextAvailableAt());
 
         ArgumentCaptor<CoachAdviceEntity> saved = ArgumentCaptor.forClass(CoachAdviceEntity.class);
@@ -82,27 +85,28 @@ class CoachServiceTest {
     }
 
     @Test
-    void enforcesCooldownWithoutCallingTheModel() {
-        CoachAdviceEntity recent = new CoachAdviceEntity(userId, NOW.minus(Duration.ofMinutes(3)), "m", "{}");
+    void enforcesCooldownForPaidCoachWithoutCallingIt() {
+        CoachAdviceEntity recent = new CoachAdviceEntity(userId, NOW.minus(Duration.ofMinutes(3)), "claude-opus-5-5", "{}");
         when(advices.findFirstByUserIdOrderByCreatedAtDesc(userId)).thenReturn(Optional.of(recent));
 
         CoachService.CooldownException ex = assertThrows(CoachService.CooldownException.class, () -> service.generate(userId));
 
         assertEquals(7 * 60 + 1, ex.retryAfterSeconds());
-        verifyNoInteractions(coach);
+        verify(coach, never()).generate(any());
     }
 
     @Test
-    void allowsNewAdviceAfterCooldown() {
-        CoachAdviceEntity old = new CoachAdviceEntity(userId, NOW.minus(Duration.ofMinutes(11)), "m", "{}");
-        when(advices.findFirstByUserIdOrderByCreatedAtDesc(userId)).thenReturn(Optional.of(old));
+    void freeCoachHasNoCooldown() {
+        when(coach.hasCost()).thenReturn(false);
+        CoachAdviceEntity recent = new CoachAdviceEntity(userId, NOW.minus(Duration.ofMinutes(1)), "rules-v1", "{}");
+        when(advices.findFirstByUserIdOrderByCreatedAtDesc(userId)).thenReturn(Optional.of(recent));
         when(profiles.findByUser_Id(userId)).thenReturn(Optional.of(profile()));
-        when(coach.generate(anyString())).thenReturn(new CoachClient.Result(ADVICE, "claude-opus-5-5"));
-        when(advices.saveAndFlush(any(CoachAdviceEntity.class))).thenAnswer(i -> i.getArgument(0));
+        when(coach.generate(any())).thenReturn(new CoachClient.Result(ADVICE, "rules-v1"));
 
-        service.generate(userId);
+        CoachAdviceResponse response = service.generate(userId);
 
-        verify(coach).generate(anyString());
+        assertEquals("RULES", response.source());
+        assertEquals(NOW, response.nextAvailableAt());
     }
 
     @Test
@@ -111,40 +115,33 @@ class CoachServiceTest {
         when(profiles.findByUser_Id(userId)).thenReturn(Optional.empty());
 
         assertThrows(CoachService.ProfileRequiredException.class, () -> service.generate(userId));
-        verifyNoInteractions(coach);
+        verify(coach, never()).generate(any());
     }
 
     @Test
     void doesNotStoreAnythingWhenTheModelFails() {
         when(advices.findFirstByUserIdOrderByCreatedAtDesc(userId)).thenReturn(Optional.empty());
         when(profiles.findByUser_Id(userId)).thenReturn(Optional.of(profile()));
-        when(coach.generate(anyString())).thenThrow(new CoachClient.UnavailableException("boom", null));
+        when(coach.generate(any())).thenThrow(new CoachClient.UnavailableException("boom", null));
 
         assertThrows(CoachClient.UnavailableException.class, () -> service.generate(userId));
         verify(advices, never()).saveAndFlush(any());
 
-        // Il blocco "in corso" viene rilasciato: un nuovo tentativo arriva di nuovo al modello.
+        // Il blocco "in corso" viene rilasciato: un nuovo tentativo arriva di nuovo al coach.
         assertThrows(CoachClient.UnavailableException.class, () -> service.generate(userId));
     }
 
     @Test
-    void describesProfileAndMeasurementsAsPlainData() {
-        String text = service.describe(profile(), List.of(
-            new BodyMeasurement(userId, Instant.parse("2026-11-01T07:30:00Z"), new BigDecimal("80.00"), new BigDecimal("90.0"), null, null),
-            new BodyMeasurement(userId, Instant.parse("2026-11-26T07:30:00Z"), new BigDecimal("78.40"), null, null, null)
+    void buildsInputFromProfileAndMeasurements() {
+        CoachInput in = CoachService.input(profile(), List.of(
+            new BodyMeasurement(userId, Instant.parse("2026-11-01T07:30:00Z"), new BigDecimal("80.00"), new BigDecimal("90.0"), null, null)
         ), NOW);
 
-        assertTrue(text.contains("Data di oggi: 2026-11-27"), text);
-        assertTrue(text.contains("età: 31 anni"), text);
-        assertTrue(text.contains("obiettivo: perdere peso"), text);
-        assertTrue(text.contains("esperienza: intermedio"), text);
-        assertTrue(text.contains("2026-11-01 | 80 | 90 | - | -"), text);
-        assertTrue(text.contains("2026-11-26 | 78.4 | - | - | -"), text);
-    }
-
-    @Test
-    void saysWhenThereAreNoMeasurements() {
-        assertTrue(service.describe(profile(), List.of(), NOW).contains("nessuna"));
+        assertEquals(LocalDate.of(2026, 11, 27), in.today());
+        assertEquals(31, in.age());
+        assertEquals("WEIGHT_LOSS", in.goal());
+        assertEquals(1, in.measurements().size());
+        assertEquals(LocalDate.of(2026, 11, 1), in.measurements().get(0).date());
     }
 
     @Test
@@ -155,9 +152,10 @@ class CoachServiceTest {
         CoachAdviceResponse latest = service.latest(userId).orElseThrow();
 
         assertEquals("Più passi", latest.advice().suggestions().get(0).title());
+        verifyNoInteractions(profiles);
     }
 
-    private static FitnessProfile profile() {
+    static FitnessProfile profile() {
         FitnessProfile p = new FitnessProfile(new User("coach@example.test", "hash"));
         p.setHeightCm(180);
         p.setWeightKg(new BigDecimal("78.40"));

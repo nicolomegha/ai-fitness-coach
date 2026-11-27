@@ -2,7 +2,7 @@ package com.aifitness;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
-import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -34,6 +34,7 @@ import org.testcontainers.junit.jupiter.Testcontainers;
 
 import com.aifitness.coach.CoachAdvice;
 import com.aifitness.coach.CoachClient;
+import com.aifitness.coach.CoachInput;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 
@@ -64,7 +65,9 @@ class CoachIT {
 
     @Test
     void generatesStoresAndRateLimitsAdvice() throws Exception {
-        when(coach.generate(anyString())).thenReturn(new CoachClient.Result(
+        // Simula il coach a pagamento (Claude): vale l'intervallo minimo.
+        when(coach.hasCost()).thenReturn(true);
+        when(coach.generate(any())).thenReturn(new CoachClient.Result(
             new CoachAdvice(
                 "Il peso scende con regolarità.",
                 List.of("−1,4 kg nelle ultime settimane."),
@@ -82,11 +85,15 @@ class CoachIT {
         assertEquals(201, created.getStatusCode().value());
         assertEquals("Il peso scende con regolarità.", body(created).get("advice").get("summary").asText());
 
-        // Al modello arrivano profilo e misurazioni dal database, come testo.
-        ArgumentCaptor<String> sent = ArgumentCaptor.forClass(String.class);
+        assertEquals("AI", body(created).get("source").asText());
+
+        // Al coach arrivano profilo e misurazioni letti dal database.
+        ArgumentCaptor<CoachInput> sent = ArgumentCaptor.forClass(CoachInput.class);
         verify(coach).generate(sent.capture());
-        assertTrue(sent.getValue().contains("obiettivo: perdere peso"), sent.getValue());
-        assertTrue(sent.getValue().contains("| 78.6 | 88 |"), sent.getValue());
+        assertEquals("WEIGHT_LOSS", sent.getValue().goal());
+        CoachInput.Point last = sent.getValue().measurements().get(sent.getValue().measurements().size() - 1);
+        assertEquals(0, last.weightKg().compareTo(new BigDecimal("78.6")));
+        assertEquals(0, last.waistCm().compareTo(new BigDecimal("88")));
 
         // Il consiglio è salvato e si rilegge senza rigenerarlo.
         JsonNode latest = body(call(HttpMethod.GET, "/api/v1/coach/advice/latest", null, token));
@@ -96,12 +103,12 @@ class CoachIT {
         ResponseEntity<String> again = call(HttpMethod.POST, "/api/v1/coach/advice", null, token);
         assertEquals(429, again.getStatusCode().value());
         assertTrue(Long.parseLong(again.getHeaders().getFirst("Retry-After")) > 0);
-        verify(coach, times(1)).generate(anyString());
+        verify(coach, times(1)).generate(any());
     }
 
     @Test
     void providerFailureIsReportedAndNothingIsStored() throws Exception {
-        when(coach.generate(anyString())).thenThrow(new CoachClient.UnavailableException("down", null));
+        when(coach.generate(any())).thenThrow(new CoachClient.UnavailableException("down", null));
         String token = newUserToken();
         call(HttpMethod.PUT, "/api/v1/fitness/profile", Map.of(
             "heightCm", 170, "weightKg", new BigDecimal("65.00"), "birthDate", "1990-01-01",

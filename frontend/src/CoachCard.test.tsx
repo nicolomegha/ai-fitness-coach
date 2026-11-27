@@ -24,6 +24,7 @@ function advice(overrides: Partial<CoachAdviceResponse['advice']> = {}, nextInMs
     id: 'x',
     createdAt: new Date().toISOString(),
     model: 'claude-opus-5-5',
+    source: 'AI',
     nextAvailableAt: new Date(Date.now() + nextInMs).toISOString(),
     advice: {
       summary: 'Il peso scende con regolarità.',
@@ -98,5 +99,24 @@ describe('CoachCard', () => {
     render(<CoachCard session={session} onUnauthorized={onUnauthorized} />);
 
     await vi.waitFor(() => expect(onUnauthorized).toHaveBeenCalled());
+  });
+});
+
+describe('CoachCard - origine del consiglio', () => {
+  beforeEach(() => vi.clearAllMocks());
+
+  it('indica se il consiglio è automatico o dell\'AI', async () => {
+    vi.mocked(fetchLatestAdvice).mockResolvedValue({ ...advice(), source: 'RULES', model: 'rules-v1' });
+    render(<CoachCard session={session} onUnauthorized={vi.fn()} />);
+
+    expect(await screen.findByText('Automatico')).toBeInTheDocument();
+    expect(screen.getByText(/Consigli automatici basati sui tuoi dati/)).toBeInTheDocument();
+  });
+
+  it('mostra il marchio AI quando risponde Claude', async () => {
+    vi.mocked(fetchLatestAdvice).mockResolvedValue(advice());
+    render(<CoachCard session={session} onUnauthorized={vi.fn()} />);
+
+    expect(await screen.findByText('AI · Claude')).toBeInTheDocument();
   });
 });

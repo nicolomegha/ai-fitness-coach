@@ -45,8 +45,8 @@ public class AnthropicCoachClient implements CoachClient {
     }
 
     @Override
-    public Result generate(String userData) {
-        StructuredMessageCreateParams<CoachAdvice> params = buildParams(userData);
+    public Result generate(CoachInput input) {
+        StructuredMessageCreateParams<CoachAdvice> params = buildParams(CoachPrompt.render(input));
 
         StructuredMessage<CoachAdvice> response;
         try {
