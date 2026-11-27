@@ -48,7 +48,8 @@ public class SecurityConfig {
                         ).permitAll()
                         // Accessibile soltanto con autenticazione valida
                         .requestMatchers(
-                                "/api/v1/users/me"
+                                "/api/v1/users/me",
+                                "/api/v1/fitness/profile"
                         ).authenticated()
                         // Tutti gli altri endpoint rimangono bloccati
                         .anyRequest().denyAll()
