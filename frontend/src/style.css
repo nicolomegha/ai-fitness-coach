@@ -248,3 +248,4 @@ select:focus{border-color:#b4f277}
 
 .app-nav button{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 @media(max-width:620px){.app-nav button{flex-direction:column;gap:3px;padding:8px 4px;font-size:12px;line-height:1.2}.app-nav button svg{display:block}}
+.observed-badge{justify-self:start;margin-top:4px;color:#d6f5b5;border-color:#3f5e33}

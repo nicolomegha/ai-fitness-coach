@@ -46,7 +46,7 @@ class TargetsControllerSecurityTest {
     void returnsTargets() throws Exception {
         when(service.targetsFor(USER_ID)).thenReturn(new TargetCalculator.Targets(
             30, new BigDecimal("24.7"), 1780, new BigDecimal("1.35"), 2400, -480, 1920,
-            160, 201, 53, 27, 2800, 3, new BigDecimal("-0.44"), List.of()));
+            160, 201, 53, 27, 2800, 3, new BigDecimal("-0.44"), List.of(), "FORMULA", 2400, null, null));
 
         mockMvc.perform(get("/api/v1/fitness/targets").with(user()))
             .andExpect(status().isOk())

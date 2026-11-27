@@ -115,7 +115,7 @@ export function CoachChat({ session, onUnauthorized }: Props) {
       <div className="chat-log" ref={logRef} role="log" aria-live="polite" aria-label="Conversazione con il coach">
         {messages.length === 0 && !busy && (
           <div className="chat-empty">
-            <p>Fai una domanda su allenamento, alimentazione o abitudini: il coach conosce il tuo profilo e le tue misure.</p>
+            <p>Fai una domanda su allenamento, alimentazione o abitudini: il coach conosce profilo, misure, pasti e allenamenti.</p>
             <div className="chat-suggestions">
               {SUGGESTIONS.map(s => (
                 <button key={s} type="button" onClick={() => void send(s)}>

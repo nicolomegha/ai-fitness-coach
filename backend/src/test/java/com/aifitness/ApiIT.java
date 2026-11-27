@@ -345,6 +345,40 @@ class ApiIT {
         assertEquals(400, call(HttpMethod.POST, "/api/v1/training/workouts", w, other).getStatusCode().value());
     }
 
+    // ---------------------------------------------------------------- coach con tutti i dati
+
+    @Test
+    void observedTdeeAndCoachUseDiaryAndTraining() throws Exception {
+        String token = newUserToken();
+        java.time.ZoneId rome = java.time.ZoneId.of("Europe/Rome");
+        LocalDate today = LocalDate.now(rome);
+        // Uomo, 80 kg, sedentario, 3 allenamenti, aumento massa: formula circa 2.400 kcal.
+        putProfile(token, "80.00", "1995-05-10");
+
+        // 14 giorni a 2.600 kcal con poche proteine; peso stabile su 14 giorni => fabbisogno osservato ≈ 2.600.
+        for (int i = 1; i <= 14; i++) {
+            call(HttpMethod.POST, "/api/v1/nutrition/entries",
+                food(today.minusDays(i).toString(), "LUNCH", "Pasta", 400, 2600, 90, 450, 45), token);
+        }
+        String morning = today.minusDays(14).atTime(8, 0).atZone(rome).toInstant().toString();
+        assertEquals(201, postMeasurement(token, Map.of("weightKg", 80, "measuredAt", morning)).getStatusCode().value());
+        postMeasurement(token, Map.of("weightKg", 80));
+
+        JsonNode targets = body(call(HttpMethod.GET, "/api/v1/fitness/targets", null, token));
+        assertEquals("OBSERVED", targets.get("tdeeSource").asText());
+        assertEquals(2600, targets.get("observedTdeeKcal").asInt());
+        assertEquals(14, targets.get("observedDays").asInt());
+        assertEquals(2600, targets.get("tdeeKcal").asInt());
+        assertTrue(targets.get("formulaTdeeKcal").asInt() < 2600);
+
+        // Il consiglio del coach a regole confronta pasti e obiettivi.
+        JsonNode advice = body(call(HttpMethod.POST, "/api/v1/coach/advice", null, token)).get("advice");
+        String observations = advice.get("observations").toString();
+        assertTrue(observations.contains("Alimentazione: in media 2600 kcal e 90 g di proteine"), observations);
+        assertTrue(advice.get("suggestions").toString().contains("Più proteine"), advice.toString());
+        assertTrue(advice.get("suggestions").toString().contains("Crea il tuo piano"), advice.toString());
+    }
+
     // ---------------------------------------------------------------- peso unico
 
     @Test

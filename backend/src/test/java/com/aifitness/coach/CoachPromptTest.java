@@ -25,6 +25,23 @@ class CoachPromptTest {
     }
 
     @Test
+    void rendersNutritionAndTraining() {
+        CoachInput base = new CoachInput(
+            LocalDate.of(2026, 11, 27), 31, 180, new BigDecimal("78"), "MUSCLE_GAIN", "BEGINNER", 3, List.of());
+        String text = CoachPrompt.render(base.with(
+            new CoachInput.Nutrition(7, 5, 2310.4, 121.6, 260, 80, 2560, 132, 2330, "OBSERVED"),
+            new CoachInput.Training(4, 2.5, 1, 3, 3, 1, List.of(new CoachInput.Lift("Squat con bilanciere", 76, 81.7)),
+                LocalDate.of(2026, 11, 25))));
+
+        org.junit.jupiter.api.Assertions.assertTrue(text.contains("obiettivi giornalieri dell'app: 2560 kcal, 132 g di proteine"), text);
+        org.junit.jupiter.api.Assertions.assertTrue(text.contains("osservato dai pasti registrati e dal peso"), text);
+        org.junit.jupiter.api.Assertions.assertTrue(text.contains("diario: 5 giorni registrati su 7; media 2310.4 kcal, proteine 121.6 g"), text);
+        org.junit.jupiter.api.Assertions.assertTrue(text.contains("media ultime 4 settimane: 2.5 a settimana (obiettivo 3)"), text);
+        org.junit.jupiter.api.Assertions.assertTrue(text.contains("sessioni del piano fatte 1 su 3"), text);
+        org.junit.jupiter.api.Assertions.assertTrue(text.contains("Squat con bilanciere: massimale stimato da 76 a 81.7 kg"), text);
+    }
+
+    @Test
     void saysWhenThereAreNoMeasurements() {
         String text = CoachPrompt.render(new CoachInput(
             LocalDate.of(2026, 11, 27), 31, 180, new BigDecimal("78"), "MAINTENANCE", "BEGINNER", 2, List.of()));

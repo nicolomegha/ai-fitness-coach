@@ -45,7 +45,7 @@ test('percorso completo: registrazione, onboarding, misurazioni, uscita', async 
   // Primo accesso: dashboard vuota e onboarding.
   await expect(page.getByRole('heading', { name: 'I tuoi progressi' })).toBeVisible();
   // Scheda consiglio e chat presenti (la chat non la usiamo: con una chiave Groq consumerebbe la quota).
-  await expect(page.getByRole('region', { name: 'Il tuo coach' })).toContainText('ultimi 90 giorni');
+  await expect(page.getByRole('region', { name: 'Il tuo coach' })).toContainText('pasti e allenamenti');
   await expect(page.getByRole('region', { name: 'Chiedi al coach' }).getByLabel('Scrivi al coach')).toBeVisible();
   await expect(page.getByRole('heading', { name: 'Raccontaci di te' })).toBeVisible();
 

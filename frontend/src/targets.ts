@@ -20,6 +20,12 @@ export type Targets = {
   /** kg a settimana attesi seguendo le calorie (negativo = calo). */
   expectedWeeklyChangeKg: number;
   notes: string[];
+  /** OBSERVED: fabbisogno ricavato da diario alimentare e andamento del peso. */
+  tdeeSource: 'FORMULA' | 'OBSERVED';
+  formulaTdeeKcal: number;
+  /** Prima del limite del ±20% dalla formula; `null` senza dati sufficienti. */
+  observedTdeeKcal: number | null;
+  observedDays: number | null;
 };
 
 export type TargetsResult =

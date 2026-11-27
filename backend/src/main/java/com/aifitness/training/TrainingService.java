@@ -212,7 +212,7 @@ public class TrainingService {
     }
 
     /** Massimale stimato: peso × (1 + ripetizioni / 30). Con una ripetizione è il peso stesso. */
-    static BigDecimal epley(BigDecimal weight, int reps) {
+    public static BigDecimal epley(BigDecimal weight, int reps) {
         if (reps <= 1) return weight.setScale(1, RoundingMode.HALF_UP);
         return weight.multiply(BigDecimal.valueOf(1 + reps / 30.0)).setScale(1, RoundingMode.HALF_UP);
     }

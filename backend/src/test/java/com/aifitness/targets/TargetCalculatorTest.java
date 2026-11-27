@@ -106,4 +106,49 @@ class TargetCalculatorTest {
         assertEquals(165, t.proteinG());
         assertTrue(t.notes().stream().anyMatch(n -> n.contains("peso di riferimento di 83 kg")));
     }
+
+    // Uomo 30 anni, 180 cm, 80 kg, sedentario, 3 allenamenti: formula 2.403 kcal (vedi primo test).
+    private static TargetCalculator.Targets withObserved(double observedTdee) {
+        return TargetCalculator.calculate(new TargetCalculator.Input("MALE", LocalDate.parse("1996-01-01"), 180,
+            new BigDecimal("80"), "SEDENTARY", 3, "WEIGHT_LOSS"), TODAY,
+            new EnergyBalance.Observed(observedTdee, 14, 2300, -0.3));
+    }
+
+    @Test
+    void withoutObservedDataTheFormulaIsUsed() {
+        var t = calc("MALE", "1996-01-01", 180, "80", "SEDENTARY", 3, "WEIGHT_LOSS");
+        assertEquals("FORMULA", t.tdeeSource());
+        assertEquals(2400, t.formulaTdeeKcal());
+        assertEquals(null, t.observedTdeeKcal());
+    }
+
+    @Test
+    void observedTdeeReplacesTheFormula() {
+        var t = withObserved(2650);
+
+        assertEquals("OBSERVED", t.tdeeSource());
+        assertEquals(2650, t.tdeeKcal());
+        assertEquals(2400, t.formulaTdeeKcal());
+        assertEquals(2650, t.observedTdeeKcal());
+        assertEquals(14, t.observedDays());
+        assertEquals(2120, t.calories()); // 2.650 - 20% = 2.120
+        assertTrue(t.notes().isEmpty());
+    }
+
+    @Test
+    void observedTdeeIsCappedAtTwentyPercentFromTheFormula() {
+        var low = withObserved(1800); // sotto l'80% di 2.403 = 1.922
+
+        assertEquals(1920, low.tdeeKcal());
+        assertEquals(1800, low.observedTdeeKcal());
+        assertTrue(low.notes().stream().anyMatch(n -> n.contains("registrare tutti i pasti")));
+        assertEquals(2880, withObserved(3500).tdeeKcal()); // 2.403 × 1,2 = 2.884
+    }
+
+    @Test
+    void implausibleObservedTdeeIsIgnored() {
+        var t = withObserved(900); // sotto il metabolismo basale (1.780): diario chiaramente incompleto
+        assertEquals("FORMULA", t.tdeeSource());
+        assertEquals(2400, t.tdeeKcal());
+    }
 }

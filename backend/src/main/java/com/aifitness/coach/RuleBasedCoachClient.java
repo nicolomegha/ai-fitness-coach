@@ -39,8 +39,9 @@ public class RuleBasedCoachClient implements CoachClient {
         double pctWeek = trend != null ? trend.kgPerWeek / weight * 100 : 0;
 
         String summary = summary(in.goal(), trend, pctWeek);
-        List<String> observations = observations(in, trend);
-        List<CoachAdvice.Suggestion> suggestions = suggestions(in, trend, pctWeek);
+        List<String> observations = new ArrayList<>(observations(in, trend));
+        observations.addAll(DataRules.observations(in));
+        List<CoachAdvice.Suggestion> suggestions = DataRules.merge(DataRules.suggestions(in), suggestions(in, trend, pctWeek));
         String caution = caution(in, trend, pctWeek, weight);
 
         return new Result(new CoachAdvice(summary, observations, suggestions, caution), MODEL);
@@ -213,7 +214,7 @@ public class RuleBasedCoachClient implements CoachClient {
             s.add(tip("Misura anche il girovita",
                 "La bilancia non distingue grasso e muscoli: il girovita aiuta a capire cosa sta cambiando davvero."));
         }
-        return s.size() > 4 ? s.subList(0, 4) : s;
+        return s;
     }
 
     private static String caution(CoachInput in, Trend t, double pctWeek, double weight) {

@@ -12,6 +12,7 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 
@@ -30,6 +31,8 @@ public class CoachService {
     private static final ZoneId ZONE = ZoneId.of("Europe/Rome");
 
     private final CoachClient coach;
+    /** Aggiunge diario alimentare e allenamenti ai dati del coach. */
+    private final CoachEnricher enricher;
     private final CoachAdviceRepository advices;
     private final FitnessProfileRepository profiles;
     private final BodyMeasurementRepository measurements;
@@ -47,8 +50,23 @@ public class CoachService {
             BodyMeasurementRepository measurements,
             ObjectMapper json,
             Clock clock,
+            long cooldownMinutes
+    ) {
+        this(coach, advices, profiles, measurements, CoachEnricher.NONE, json, clock, cooldownMinutes);
+    }
+
+    @Autowired
+    public CoachService(
+            CoachClient coach,
+            CoachAdviceRepository advices,
+            FitnessProfileRepository profiles,
+            BodyMeasurementRepository measurements,
+            CoachEnricher enricher,
+            ObjectMapper json,
+            Clock clock,
             @Value("${app.coach.cooldown-minutes:10}") long cooldownMinutes
     ) {
+        this.enricher = enricher;
         this.coach = coach;
         this.advices = advices;
         this.profiles = profiles;
@@ -85,7 +103,7 @@ public class CoachService {
         try {
             List<BodyMeasurement> recent = measurements
                 .findByUserIdAndMeasuredAtGreaterThanEqualOrderByMeasuredAtAsc(userId, now.minus(HISTORY));
-            CoachClient.Result result = coach.generate(input(profile, recent, now));
+            CoachClient.Result result = coach.generate(enricher.enrich(input(profile, recent, now), userId));
 
             CoachAdviceEntity saved = advices.saveAndFlush(
                 new CoachAdviceEntity(userId, now, result.model(), json.writeValueAsString(result.advice())));

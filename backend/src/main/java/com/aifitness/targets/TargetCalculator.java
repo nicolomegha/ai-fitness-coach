@@ -67,10 +67,21 @@ public final class TargetCalculator {
     /** Energia di 1 kg di peso corporeo, per stimare la variazione settimanale attesa. */
     static final double KCAL_PER_KG = 7700.0;
 
+    /** Massimo scostamento del fabbisogno osservato dalla formula: protegge da diari incompleti. */
+    static final double MAX_OBSERVED_DEVIATION = 0.20;
+
     private TargetCalculator() {
     }
 
     public static Targets calculate(Input in, LocalDate today) {
+        return calculate(in, today, null);
+    }
+
+    /**
+     * @param observed fabbisogno osservato da diario e peso ({@link EnergyBalance}); {@code null} se non ci
+     *                 sono abbastanza dati. Se presente sostituisce la stima della formula, entro ±20%.
+     */
+    public static Targets calculate(Input in, LocalDate today, EnergyBalance.Observed observed) {
         double weight = in.weightKg().doubleValue();
         double heightM = in.heightCm() / 100.0;
         int age = Period.between(in.birthDate(), today).getYears();
@@ -82,7 +93,23 @@ public final class TargetCalculator {
 
         double factor = Math.min(MAX_ACTIVITY_FACTOR,
             LIFESTYLE_FACTOR.get(in.activityLevel()) + PER_TRAINING_DAY * in.trainingDaysPerWeek());
-        double tdee = bmr * factor;
+        double formulaTdee = bmr * factor;
+        double tdee = formulaTdee;
+        String tdeeSource = "FORMULA";
+        Integer observedTdee = null;
+        Integer observedDays = null;
+        // Un valore fuori da ogni plausibilità indica dati incompleti (pasti non segnati): si ignora.
+        if (observed != null && observed.tdeeKcal() >= bmr && observed.tdeeKcal() <= bmr * MAX_ACTIVITY_FACTOR * 1.2) {
+            observedTdee = roundTo(observed.tdeeKcal(), 10);
+            observedDays = observed.loggedDays();
+            tdee = Math.max(formulaTdee * (1 - MAX_OBSERVED_DEVIATION),
+                Math.min(formulaTdee * (1 + MAX_OBSERVED_DEVIATION), observed.tdeeKcal()));
+            tdeeSource = "OBSERVED";
+            if (tdee != observed.tdeeKcal()) {
+                notes.add("Dai tuoi dati risulta un fabbisogno di circa " + observedTdee + " kcal, molto diverso dalla "
+                    + "stima: lo usiamo fino a un massimo del 20% di differenza. Controlla di registrare tutti i pasti.");
+            }
+        }
 
         double adjustment = switch (in.fitnessGoal()) {
             case "WEIGHT_LOSS" -> {
@@ -138,7 +165,11 @@ public final class TargetCalculator {
             water,
             in.trainingDaysPerWeek(),
             weeklyChange,
-            List.copyOf(notes)
+            List.copyOf(notes),
+            tdeeSource,
+            roundTo(formulaTdee, 10),
+            observedTdee,
+            observedDays
         );
     }
 
@@ -162,6 +193,12 @@ public final class TargetCalculator {
         int waterMl,
         int trainingSessionsPerWeek,
         BigDecimal expectedWeeklyChangeKg,
-        List<String> notes
+        List<String> notes,
+        /** FORMULA oppure OBSERVED (fabbisogno ricavato da diario alimentare e peso). */
+        String tdeeSource,
+        int formulaTdeeKcal,
+        /** Fabbisogno osservato prima del limite del ±20%; {@code null} senza dati sufficienti. */
+        Integer observedTdeeKcal,
+        Integer observedDays
     ) {}
 }

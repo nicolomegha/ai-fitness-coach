@@ -142,7 +142,8 @@ export function CoachCard({ session, onUnauthorized }: Props) {
         </div>
       ) : latest === null ? (
         <p className="card-sub coach-intro">
-          Il coach legge profilo e misurazioni degli ultimi 90 giorni e ti suggerisce su cosa concentrarti.
+          Il coach legge profilo, misurazioni degli ultimi 90 giorni, pasti e allenamenti registrati e ti suggerisce su cosa
+          concentrarti.
         </p>
       ) : (
         <p className="card-sub coach-intro">Carico…</p>

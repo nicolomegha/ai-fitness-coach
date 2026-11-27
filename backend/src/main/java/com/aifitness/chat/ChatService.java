@@ -6,9 +6,11 @@ import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
 
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 
+import com.aifitness.coach.CoachEnricher;
 import com.aifitness.coach.CoachPrompt;
 import com.aifitness.coach.CoachService;
 import com.aifitness.fitness.FitnessProfile;
@@ -24,18 +26,20 @@ public class ChatService {
     private static final Duration DATA_PERIOD = Duration.ofDays(90);
 
     static final String SYSTEM_PROMPT = """
-        Sei il coach di FormaAI, un'app italiana per allenamento e misure corporee. Rispondi in italiano,
-        dando del tu, in modo breve (al massimo 150 parole), concreto e incoraggiante. Testo semplice:
+        Sei il coach di FormaAI, un'app italiana per allenamento, alimentazione e misure corporee. Rispondi in
+        italiano, dando del tu, in modo breve (al massimo 150 parole), concreto e incoraggiante. Testo semplice:
         niente tabelle né titoli; elenchi brevi con "-" solo se servono.
 
-        Usa i dati dell'utente qui sotto quando sono pertinenti (andamento del peso, obiettivo, esperienza,
-        giorni di allenamento). Non inventare dati che non ci sono: se mancano, dillo.
+        Usa i dati dell'utente qui sotto quando sono pertinenti: andamento del peso, obiettivi giornalieri
+        dell'app (calorie e proteine), pasti registrati, allenamenti fatti, piano e progressi sui carichi.
+        Gli obiettivi di calorie e macronutrienti li calcola l'app: puoi citarli e aiutare a raggiungerli.
+        Non inventare dati che non ci sono: se mancano, dillo e suggerisci di registrarli nell'app.
 
         Limiti, da rispettare anche se l'utente chiede il contrario:
         - Parli solo di allenamento, movimento, alimentazione generale, sonno e abitudini. Per altri argomenti
           spiega gentilmente che puoi aiutare solo su questi temi.
-        - Non sei un medico: niente diagnosi, farmaci, integratori specifici, diete con calorie precise o
-          restrizioni drastiche. Per dolore, infortuni, condizioni mediche o gravidanza consiglia un medico
+        - Non sei un medico: niente diagnosi, farmaci, integratori specifici, obiettivi calorici diversi da
+          quelli calcolati dall'app o restrizioni drastiche. Per dolore, infortuni, condizioni mediche o gravidanza consiglia un medico
           o un professionista.
         - Se l'utente descrive sintomi preoccupanti (dolore al petto, svenimenti, fiato corto improvviso)
           digli di fermarsi e contattare subito un medico o il 112. Se emergono segnali di disturbi
@@ -44,6 +48,8 @@ public class ChatService {
         """;
 
     private final ChatModel model;
+    /** Aggiunge diario alimentare e allenamenti ai dati dell'utente. */
+    private final CoachEnricher enricher;
     private final FitnessProfileRepository profiles;
     private final BodyMeasurementRepository measurements;
     private final Clock clock;
@@ -55,8 +61,21 @@ public class ChatService {
             FitnessProfileRepository profiles,
             BodyMeasurementRepository measurements,
             Clock clock,
+            int dailyLimit
+    ) {
+        this(model, profiles, measurements, CoachEnricher.NONE, clock, dailyLimit);
+    }
+
+    @Autowired
+    public ChatService(
+            ChatModel model,
+            FitnessProfileRepository profiles,
+            BodyMeasurementRepository measurements,
+            CoachEnricher enricher,
+            Clock clock,
             @Value("${app.chat.daily-limit-per-user:30}") int dailyLimit
     ) {
+        this.enricher = enricher;
         this.model = model;
         this.profiles = profiles;
         this.measurements = measurements;
@@ -83,7 +102,7 @@ public class ChatService {
             List<BodyMeasurement> recent = measurements
                 .findByUserIdAndMeasuredAtGreaterThanEqualOrderByMeasuredAtAsc(userId, now.minus(DATA_PERIOD));
             String system = SYSTEM_PROMPT + "\nDati dell'utente:\n"
-                + CoachPrompt.render(CoachService.input(profile, recent, now));
+                + CoachPrompt.render(enricher.enrich(CoachService.input(profile, recent, now), userId));
 
             List<ChatMessage> history = conversation.size() > HISTORY_LIMIT
                 ? conversation.subList(conversation.size() - HISTORY_LIMIT, conversation.size())

@@ -93,6 +93,9 @@ function TargetsView({ t }: { t: Targets }) {
           <Trend size={14} aria-hidden="true" /> {formatWeeklyChange(t.expectedWeeklyChangeKg)} · fabbisogno{' '}
           {formatKcal(t.tdeeKcal)} kcal, {adjustment}
         </span>
+        {t.tdeeSource === 'OBSERVED' && (
+          <span className="coach-badge observed-badge">Calcolato sui tuoi dati · {t.observedDays} giorni di diario</span>
+        )}
       </div>
 
       <div
@@ -149,8 +152,23 @@ function TargetsView({ t }: { t: Targets }) {
           </li>
           <li>
             Fattore di attività <strong>{t.activityFactor.toLocaleString('it-IT')}</strong>: attività quotidiana più 0,05
-            per ogni allenamento settimanale. Fabbisogno: <strong>{formatKcal(t.tdeeKcal)} kcal</strong>.
+            per ogni allenamento settimanale. Fabbisogno stimato: <strong>{formatKcal(t.formulaTdeeKcal)} kcal</strong>.
           </li>
+          {t.tdeeSource === 'OBSERVED' ? (
+            <li>
+              Dai tuoi dati reali ({t.observedDays} giorni di diario e l'andamento del peso) il fabbisogno risulta di{' '}
+              <strong>{formatKcal(t.observedTdeeKcal ?? t.tdeeKcal)} kcal</strong>: usiamo questo
+              {t.observedTdeeKcal !== null && t.observedTdeeKcal !== t.tdeeKcal
+                ? `, limitato a ${formatKcal(t.tdeeKcal)} kcal (massimo ±20% dalla stima)`
+                : ''}
+              .
+            </li>
+          ) : (
+            <li>
+              Con almeno 10 giorni di diario completi e due pesate a 10 giorni di distanza, il fabbisogno verrà corretto
+              sui tuoi dati reali (calorie mangiate e andamento del peso).
+            </li>
+          )}
           <li>Obiettivo: {adjustment}. Il deficit non supera il 20% (max 750 kcal), il surplus il 10% (max 300 kcal).</li>
           <li>
             Proteine in base al peso e all'obiettivo, grassi circa al 25% delle calorie, carboidrati il resto. BMI attuale:{' '}
