@@ -243,3 +243,8 @@ select:focus{border-color:#b4f277}
 .plan-session>summary .muted-note::after{content:'';display:inline-block;width:7px;height:7px;margin-left:8px;border-right:2px solid #8ba192;border-bottom:2px solid #8ba192;transform:rotate(45deg) translateY(-3px);transition:transform .15s}
 .plan-session[open]>summary .muted-note::after{transform:rotate(225deg) translate(-2px,-1px)}
 @media(prefers-reduced-motion:reduce){.plan-session>summary .muted-note::after{transition:none}}
+/* Navigazione su schermi stretti: i tre pulsanti si restringono invece di uscire dal bordo. */
+@media(max-width:620px){.app-nav{gap:2px}.app-nav button{min-width:0;gap:6px;padding:10px 6px;font-size:13px}.app-nav button svg{flex:none}}
+
+.app-nav button{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+@media(max-width:620px){.app-nav button{flex-direction:column;gap:3px;padding:8px 4px;font-size:12px;line-height:1.2}.app-nav button svg{display:block}}

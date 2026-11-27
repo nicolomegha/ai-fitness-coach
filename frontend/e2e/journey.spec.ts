@@ -1,5 +1,18 @@
 import { expect, test, type Page } from '@playwright/test';
 
+// Font web bloccati e un font largo forzato (Verdana su Windows, DejaVu Sans su Linux): i controlli
+// sul layout (scorrimento orizzontale) valgono anche nel caso peggiore e danno lo stesso esito ovunque.
+test.beforeEach(async ({ page }) => {
+  await page.route(/fonts\.(googleapis|gstatic)\.com/, route => route.abort());
+  await page.addInitScript(() => {
+    document.addEventListener('DOMContentLoaded', () => {
+      const style = document.createElement('style');
+      style.textContent = '*{font-family:Verdana,"DejaVu Sans",sans-serif !important}';
+      document.head.appendChild(style);
+    });
+  });
+});
+
 // Ogni test crea un utente nuovo: i test non dipendono dai dati già presenti nel database.
 function newUser() {
   return {
