@@ -6,10 +6,13 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 
+import org.springframework.stereotype.Component;
+
 /**
  * Coach gratuito a regole: nessun servizio esterno, risposte immediate e prevedibili.
  * Stima l'andamento del peso con una retta di regressione e lo confronta con l'obiettivo.
  */
+@Component
 public class RuleBasedCoachClient implements CoachClient {
 
     static final String MODEL = "rules-v1";

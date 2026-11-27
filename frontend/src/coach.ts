@@ -13,7 +13,7 @@ export type CoachAdviceResponse = {
   id: string;
   createdAt: string;
   model: string;
-  /** RULES = coach gratuito a regole; AI = Claude (attivo solo se il server ha una chiave API). */
+  /** Origine del consiglio: oggi sempre RULES (coach a regole, gratuito e locale). */
   source: 'RULES' | 'AI';
   advice: CoachAdvice;
   /** Da quando si può chiedere un nuovo consiglio. */
@@ -21,7 +21,7 @@ export type CoachAdviceResponse = {
 };
 
 /** Codici d'errore del backend (campo "error" della risposta). */
-export type CoachErrorCode = 'COACH_NOT_CONFIGURED' | 'PROFILE_REQUIRED' | 'COACH_COOLDOWN' | 'COACH_UNAVAILABLE';
+export type CoachErrorCode = 'PROFILE_REQUIRED' | 'COACH_COOLDOWN' | 'COACH_UNAVAILABLE';
 
 function bearer(token: string) {
   return { headers: { Authorization: `Bearer ${token}` } };

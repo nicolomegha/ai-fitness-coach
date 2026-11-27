@@ -4,11 +4,11 @@ import java.math.BigDecimal;
 import java.util.List;
 import java.util.Map;
 
-/** Rende i dati dell'utente come testo semplice per il modello AI. */
-final class CoachPrompt {
+/** Rende i dati dell'utente come testo semplice, per il contesto della chat con il modello AI. */
+public final class CoachPrompt {
 
-    /** Tetto alle righe inviate, per tenere la richiesta piccola anche con molte misurazioni. */
-    static final int MAX_ROWS = 120;
+    /** Ultime misurazioni inviate: bastano per l'andamento e tengono la richiesta sotto i limiti di token di Groq. */
+    static final int MAX_ROWS = 40;
 
     private static final Map<String, String> GOALS = Map.of(
         "WEIGHT_LOSS", "perdere peso",
@@ -21,7 +21,7 @@ final class CoachPrompt {
 
     private CoachPrompt() {}
 
-    static String render(CoachInput in) {
+    public static String render(CoachInput in) {
         StringBuilder sb = new StringBuilder();
         sb.append("Data di oggi: ").append(in.today()).append("\n\n");
         sb.append("Profilo:\n");

@@ -23,8 +23,8 @@ function advice(overrides: Partial<CoachAdviceResponse['advice']> = {}, nextInMs
   return {
     id: 'x',
     createdAt: new Date().toISOString(),
-    model: 'claude-opus-5-5',
-    source: 'AI',
+    model: 'rules-v1',
+    source: 'RULES',
     nextAvailableAt: new Date(Date.now() + nextInMs).toISOString(),
     advice: {
       summary: 'Il peso scende con regolarità.',
@@ -62,16 +62,6 @@ describe('CoachCard', () => {
     expect(screen.getByRole('button', { name: /Nuovo consiglio/ })).toBeEnabled();
   });
 
-  it('spiega quando il coach non è configurato sul server', async () => {
-    vi.mocked(fetchLatestAdvice).mockResolvedValue(null);
-    vi.mocked(requestAdvice).mockRejectedValue(backendError(503, { error: 'COACH_NOT_CONFIGURED' }));
-    render(<CoachCard session={session} onUnauthorized={vi.fn()} />);
-
-    await userEvent.setup().click(await screen.findByRole('button', { name: /Chiedi un consiglio/ }));
-
-    expect(await screen.findByRole('status')).toHaveTextContent('non è ancora attivo');
-  });
-
   it('chiede di completare il profilo', async () => {
     vi.mocked(fetchLatestAdvice).mockResolvedValue(null);
     vi.mocked(requestAdvice).mockRejectedValue(backendError(409, { error: 'PROFILE_REQUIRED' }));
@@ -105,18 +95,11 @@ describe('CoachCard', () => {
 describe('CoachCard - origine del consiglio', () => {
   beforeEach(() => vi.clearAllMocks());
 
-  it('indica se il consiglio è automatico o dell\'AI', async () => {
-    vi.mocked(fetchLatestAdvice).mockResolvedValue({ ...advice(), source: 'RULES', model: 'rules-v1' });
+  it('indica che il consiglio è automatico', async () => {
+    vi.mocked(fetchLatestAdvice).mockResolvedValue(advice());
     render(<CoachCard session={session} onUnauthorized={vi.fn()} />);
 
     expect(await screen.findByText('Automatico')).toBeInTheDocument();
     expect(screen.getByText(/Consigli automatici basati sui tuoi dati/)).toBeInTheDocument();
-  });
-
-  it('mostra il marchio AI quando risponde Claude', async () => {
-    vi.mocked(fetchLatestAdvice).mockResolvedValue(advice());
-    render(<CoachCard session={session} onUnauthorized={vi.fn()} />);
-
-    expect(await screen.findByText('AI · Claude')).toBeInTheDocument();
   });
 });

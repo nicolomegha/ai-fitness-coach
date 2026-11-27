@@ -97,7 +97,7 @@ public class CoachService {
         }
     }
 
-    static CoachInput input(FitnessProfile p, List<BodyMeasurement> chronological, Instant now) {
+    public static CoachInput input(FitnessProfile p, List<BodyMeasurement> chronological, Instant now) {
         LocalDate today = LocalDate.ofInstant(now, ZONE);
         return new CoachInput(
             today,

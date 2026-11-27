@@ -23,10 +23,11 @@ app:
     secret: ${JWT_SECRET}
     expiration-minutes: 60
     issuer: ai-fitness-coach
-  # Coach: a regole (gratuito) oppure Claude se è impostata ANTHROPIC_API_KEY
-  coach:
-    # auto = Claude se c'è la chiave, altrimenti a regole; rules = sempre gratuito; anthropic = sempre Claude
-    provider: ${COACH_PROVIDER:auto}
-    anthropic-api-key: ${ANTHROPIC_API_KEY:}
-    # Intervallo minimo tra due consigli con Claude (ogni generazione ha un costo); non vale per il coach a regole
-    cooldown-minutes: ${COACH_COOLDOWN_MINUTES:10}
+  # Chat con il coach su Groq (API compatibile OpenAI). Senza chiave la chat risponde 503 CHAT_NOT_CONFIGURED;
+  # la scheda "consiglio" usa sempre il coach a regole, gratuito e locale.
+  chat:
+    groq-api-key: ${GROQ_API_KEY:}
+    model: ${GROQ_MODEL:openai/gpt-oss-120b}
+    base-url: ${GROQ_BASE_URL:https://api.groq.com/openai/v1}
+    # La quota gratuita di Groq è condivisa da tutti gli utenti: limite di messaggi per utente al giorno
+    daily-limit-per-user: ${CHAT_DAILY_LIMIT_PER_USER:30}

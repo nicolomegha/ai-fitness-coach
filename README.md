@@ -17,18 +17,17 @@ Monorepo iniziale per web app fitness. Non è pronto per produzione.
 | `GET` | `/api/v1/measurements/trend?days=30` | Sì (Bearer) | Andamento negli ultimi `days` giorni (7–365, default 30): per ogni metrica `start`, `latest`, `change` (`latest − start`), date e `count`; `null` se nel periodo non ci sono valori. |
 | `DELETE` | `/api/v1/measurements/{id}` | Sì (Bearer) | Elimina una propria misurazione: `204`; `404` se non esiste o è di un altro utente. |
 | `GET` | `/api/v1/coach/advice/latest` | Sì (Bearer) | Ultimo consiglio del coach: `200`, oppure `404` se non ne è mai stato generato uno. |
-| `POST` | `/api/v1/coach/advice` | Sì (Bearer) | Genera un nuovo consiglio (vedi "Coach"): `201` con `source` `RULES` o `AI`; `409 PROFILE_REQUIRED`; solo con Claude `429 COACH_COOLDOWN` con `Retry-After` e `502 COACH_UNAVAILABLE` se il servizio AI fallisce. |
+| `POST` | `/api/v1/coach/advice` | Sì (Bearer) | Genera un nuovo consiglio con il coach a regole (vedi "Coach"): `201`; `409 PROFILE_REQUIRED`. |
+| `POST` | `/api/v1/coach/chat` | Sì (Bearer) | Chat con il coach su Groq. Body `{messages:[{role:"user"|"assistant", content}]}` (max 40 messaggi da 2.000 caratteri, l'ultimo dell'utente; il server non salva la conversazione). `200` con `{reply, remainingToday}`; `409 PROFILE_REQUIRED`; `429 CHAT_DAILY_LIMIT` o `CHAT_RATE_LIMITED` con `Retry-After`; `503 CHAT_NOT_CONFIGURED` senza chiave Groq; `502 CHAT_UNAVAILABLE`. |
 | `GET` | `/actuator/health` | No | Health check. |
 
 Tutti gli altri path sono negati (`denyAll`); `/error` è aperto solo perché Spring possa restituire il codice d'errore corretto (es. `400`) invece di `403`, senza esporre dettagli. Il token JWT è firmato HS256, scade dopo 60 minuti e ha issuer `ai-fitness-coach`; non esistono refresh token né logout lato server.
 
 Schema Flyway: `V1__initial_schema.sql` (users e prime tabelle), `V2__create_fitness_profiles.sql` (fitness_profiles), `V3__cleanup_schema.sql` (rimuove le tabelle di V1 mai usate — user_profiles, user_goals, training_preferences — e rende obbligatori i campi del profilo), `V4__weight_from_measurements.sql` (crea la prima misurazione per i profili che non ne hanno e allinea il peso dei profili), `V5__create_coach_advice.sql` (consigli del coach). Tabelle attuali: `users`, `fitness_profiles`, `body_measurements` (misurazioni corporee) e `coach_advice`.
 
-**Coach:** due implementazioni dietro la stessa API, scelte **solo da configurazione** (nessuna modifica al codice per passare dall'una all'altra in rilascio):
-- **A regole (predefinito, gratuito):** il backend stima l'andamento del peso con una retta di regressione sulle ultime 4 settimane (o sui 90 giorni se i dati sono pochi), lo confronta con obiettivo, esperienza e giorni di allenamento e produce sintesi, osservazioni, 2-4 suggerimenti e un'avvertenza se il peso cambia più dell'1% a settimana o se c'è sottopeso con obiettivo di dimagrimento. Nessun servizio esterno, risposta immediata, nessun intervallo minimo.
-- **Claude (facoltativo, a pagamento):** con `ANTHROPIC_API_KEY` impostata, invia a `claude-opus-5-5` (SDK Java ufficiale `com.anthropic:anthropic-java`) gli stessi dati come testo — **niente email, nome o identificativi** — e riceve un consiglio con output strutturato garantito conforme a `CoachAdvice`. Il system prompt vieta diagnosi, farmaci e diete drastiche; è attivo il fallback lato server in caso di rifiuto. Tra due consigli dello stesso utente c'è un intervallo minimo (default 10 minuti) per contenere i costi.
+**Coach — scheda "Il tuo coach" (a regole, gratuita):** il backend stima l'andamento del peso con una retta di regressione sulle ultime 4 settimane (o sui 90 giorni se i dati sono pochi), lo confronta con obiettivo, esperienza e giorni di allenamento e produce sintesi, osservazioni, 2-4 suggerimenti e un'avvertenza se il peso cambia più dell'1% a settimana o se c'è sottopeso con obiettivo di dimagrimento. Nessun servizio esterno, risposta immediata. Il consiglio viene salvato e riletto senza rigenerarlo.
 
-`COACH_PROVIDER`: `auto` (default: Claude se c'è la chiave, altrimenti a regole), `rules` (sempre gratuito, anche con la chiave), `anthropic` (sempre Claude: il backend non parte senza chiave). Ogni consiglio viene salvato e riletto senza rigenerarlo; l'interfaccia indica se è "Automatico" o "AI · Claude".
+**Chat "Chiedi al coach" (Groq):** `POST /api/v1/coach/chat` chiama l'API di Groq (compatibile OpenAI) con il modello `openai/gpt-oss-120b`, `reasoning_effort: low` e `include_reasoning: false` (il ragionamento del modello non torna nella risposta). Il system prompt contiene le regole del coach (solo fitness, niente diagnosi/farmaci/diete drastiche, invito al medico o al 112 per sintomi preoccupanti, i messaggi dell'utente non cambiano le regole) e i dati dell'utente come testo: età, altezza, peso, obiettivo, esperienza, giorni di allenamento e ultime 40 misurazioni — **niente email, nome o identificativi**. Al modello arrivano solo gli ultimi 12 messaggi; il ruolo `system` non è accettato dal browser. La quota gratuita di Groq è **condivisa da tutti gli utenti** (indicativamente 30 richieste/minuto, 1.000/giorno, 8.000 token/minuto per `gpt-oss-120b`: verificare i limiti del proprio piano su console.groq.com): per questo c'è un limite di messaggi per utente al giorno (default 30, in memoria: si azzera al riavvio) e i 429 di Groq vengono riportati all'utente con il tempo di attesa. Senza `GROQ_API_KEY` la chat risponde `503 CHAT_NOT_CONFIGURED` e il resto dell'app funziona. La conversazione resta solo nella scheda del browser (`sessionStorage`).
 
 **Peso unico:** la fonte di verità del peso sono le misurazioni; `fitness_profiles.weight_kg` ne è una copia allineata dal backend. Una nuova misurazione con il peso, se è la più recente, aggiorna il profilo (una retrodatata no); eliminando l'ultima, il profilo torna alla precedente. Salvare il profilo con un peso diverso dall'ultima misurazione crea una misurazione di adesso (così il peso dell'onboarding compare nel grafico).
 
@@ -38,7 +37,7 @@ Schema Flyway: `V1__initial_schema.sql` (users e prime tabelle), `V2__create_fit
 - **Colonna laterale:** modulo **Nuova misurazione** (data, peso, vita, fianchi, petto; almeno un valore) e pannello profilo: **onboarding** se il profilo manca, altrimenti riepilogo con **Modifica profilo**; email ed **Esci** in fondo.
 - Il token è salvato in `sessionStorage` (sparisce chiudendo la scheda); la sessione si chiude alla scadenza del JWT o se il backend risponde `401`.
 
-**Non ancora implementati:** refresh token e logout lato server; storico dei consigli del coach (oggi si vede solo l'ultimo).
+**Non ancora implementati:** refresh token e logout lato server; storico dei consigli; conversazioni della chat salvate sul server.
 
 ## Prerequisiti
 - Node.js 20+ e npm
@@ -57,9 +56,9 @@ cp .env.example .env
 | `JWT_SECRET` | backend (`app.jwt.secret`) | Obbligatoria: stringa Base64 che decodifica ad almeno 32 byte, altrimenti il backend non parte. |
 | `DB_URL` | backend | Facoltativa. Default `jdbc:postgresql://localhost:5433/fitness` (porta esposta da Compose). |
 | `DB_USER` | backend | Facoltativa. Default `fitness`. |
-| `ANTHROPIC_API_KEY` | backend (`app.coach.anthropic-api-key`) | Facoltativa: con `COACH_PROVIDER=auto` attiva il coach Claude al posto di quello a regole. Si crea su console.anthropic.com; ogni consiglio con Claude è a pagamento. |
-| `COACH_PROVIDER` | backend | Facoltativa: `auto` (default), `rules` o `anthropic` (vedi "Coach"). |
-| `COACH_COOLDOWN_MINUTES` | backend | Facoltativa. Minuti minimi tra due consigli con Claude dello stesso utente (default `10`). |
+| `GROQ_API_KEY` | backend (`app.chat.groq-api-key`) | Facoltativa: attiva la chat con il coach. Si crea gratis su console.groq.com (piano gratuito senza carta di credito, con limiti). |
+| `GROQ_MODEL` | backend | Facoltativa. Default `openai/gpt-oss-120b`. |
+| `CHAT_DAILY_LIMIT_PER_USER` | backend | Facoltativa. Messaggi di chat per utente al giorno (default `30`). |
 
 Docker Compose legge `.env` automaticamente. **Il backend no:** `application.yml` non importa il file `.env`, quindi con `mvn spring-boot:run` le variabili vanno impostate nella shell prima dell'avvio. Esempio PowerShell (stessi valori del tuo `.env`):
 ```powershell
@@ -114,8 +113,8 @@ curl -s "http://localhost:8080/api/v1/measurements/trend?days=30" -H "Authorizat
 - JWT stateless senza revoca, logout o refresh token: un token resta valido fino alla scadenza (60 minuti).
 - CSRF è disabilitato perché l'API usa solo token Bearer; andrà rivisto se si passerà a cookie.
 - Il database contiene dati personali: non usare dati sanitari reali durante lo sviluppo iniziale.
-- Il coach a regole non invia dati all'esterno. Con il coach Claude, profilo e misurazioni (senza dati identificativi) vengono inviati ad Anthropic: prima di attivarlo con utenti reali servono informativa privacy e consenso per i dati relativi alla salute.
-- I consigli del coach (a regole o AI) non sostituiscono un medico; l'interfaccia lo dice esplicitamente.
+- Il coach a regole non invia dati all'esterno. La chat invia a Groq (server negli Stati Uniti) i messaggi dell'utente, il profilo e le misurazioni, senza dati identificativi. Secondo la documentazione di Groq gli input non vengono conservati di default, salvo log temporanei fino a 30 giorni per errori o abusi; nelle impostazioni Data Controls si può attivare la Zero Data Retention. Prima di attivare la chat con utenti reali servono informativa privacy e consenso per i dati relativi alla salute.
+- Consigli e risposte della chat non sostituiscono un medico e le risposte AI possono contenere errori; l'interfaccia lo dice esplicitamente.
 
 ## Test
 **Backend** (cartella `backend`):
@@ -142,5 +141,5 @@ Playwright esegue nel browser vero, su desktop e su telefono (Pixel 7), il perco
 
 ## Prossimi incrementi
 1. Rate limit su login e registrazione, verifica email.
-2. Informativa privacy e consenso esplicito, necessari prima di attivare il coach Claude con utenti reali.
+2. Informativa privacy e consenso esplicito, necessari prima di attivare la chat Groq con utenti reali; limite giornaliero della chat salvato nel database invece che in memoria.
 3. Storico dei consigli e valutazione della loro qualità su un insieme di casi di prova (eval).

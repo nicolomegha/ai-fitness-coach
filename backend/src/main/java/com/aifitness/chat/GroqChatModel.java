@@ -1,0 +1,111 @@
+package com.aifitness.chat;
+
+import java.net.http.HttpClient;
+import java.time.Duration;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.http.MediaType;
+import org.springframework.http.client.JdkClientHttpRequestFactory;
+import org.springframework.stereotype.Component;
+import org.springframework.web.client.HttpClientErrorException;
+import org.springframework.web.client.RestClient;
+import org.springframework.web.client.RestClientException;
+
+import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
+import com.fasterxml.jackson.annotation.JsonProperty;
+
+/**
+ * Chat completions di Groq (API compatibile OpenAI), modello predefinito {@code openai/gpt-oss-120b}.
+ * Documentazione: https://console.groq.com/docs/api-reference#chat-create
+ */
+@Component
+public class GroqChatModel implements ChatModel {
+
+    /** Comprende anche i token di ragionamento del modello. */
+    static final int MAX_COMPLETION_TOKENS = 1200;
+
+    private final RestClient http;
+    private final String apiKey;
+    private final String model;
+
+    public GroqChatModel(
+            RestClient.Builder builder,
+            @Value("${app.chat.groq-api-key:}") String apiKey,
+            @Value("${app.chat.model:openai/gpt-oss-120b}") String model,
+            @Value("${app.chat.base-url:https://api.groq.com/openai/v1}") String baseUrl
+    ) {
+        JdkClientHttpRequestFactory factory = new JdkClientHttpRequestFactory(
+            HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(10)).build());
+        factory.setReadTimeout(Duration.ofSeconds(45));
+        this.http = builder.baseUrl(baseUrl).requestFactory(factory).build();
+        this.apiKey = apiKey == null ? "" : apiKey.trim();
+        this.model = model;
+    }
+
+    @Override
+    public String reply(String system, List<ChatMessage> messages) {
+        if (apiKey.isEmpty()) {
+            throw new NotConfiguredException();
+        }
+
+        List<Map<String, String>> payload = new ArrayList<>();
+        payload.add(Map.of("role", "system", "content", system));
+        messages.forEach(m -> payload.add(Map.of("role", m.role(), "content", m.content())));
+
+        Map<String, Object> body = Map.of(
+            "model", model,
+            "messages", payload,
+            "max_completion_tokens", MAX_COMPLETION_TOKENS,
+            // Ragionamento breve: risposte rapide e meno token consumati dalla quota.
+            "reasoning_effort", "low",
+            // Il ragionamento non torna nella risposta: arriva solo il testo per l'utente.
+            "include_reasoning", false);
+
+        CompletionResponse response;
+        try {
+            response = http.post()
+                .uri("/chat/completions")
+                .contentType(MediaType.APPLICATION_JSON)
+                .headers(h -> h.setBearerAuth(apiKey))
+                .body(body)
+                .retrieve()
+                .body(CompletionResponse.class);
+        } catch (HttpClientErrorException.TooManyRequests e) {
+            throw new RateLimitedException(retryAfter(e));
+        } catch (HttpClientErrorException e) {
+            throw new UnavailableException("Groq rejected the request: " + e.getStatusCode(), e);
+        } catch (RestClientException e) {
+            throw new UnavailableException("Groq unavailable", e);
+        }
+
+        if (response == null || response.choices() == null || response.choices().isEmpty()) {
+            throw new UnavailableException("Empty Groq response", null);
+        }
+        String content = response.choices().get(0).message() == null ? null : response.choices().get(0).message().content();
+        if (content == null || content.isBlank()) {
+            throw new UnavailableException("Groq returned no text (finish_reason=" + response.choices().get(0).finishReason() + ")", null);
+        }
+        return content.trim();
+    }
+
+    private static long retryAfter(HttpClientErrorException e) {
+        String header = e.getResponseHeaders() == null ? null : e.getResponseHeaders().getFirst("retry-after");
+        try {
+            return header == null ? 60 : Math.max(1, (long) Math.ceil(Double.parseDouble(header)));
+        } catch (NumberFormatException ex) {
+            return 60;
+        }
+    }
+
+    @JsonIgnoreProperties(ignoreUnknown = true)
+    record CompletionResponse(List<Choice> choices) {}
+
+    @JsonIgnoreProperties(ignoreUnknown = true)
+    record Choice(Message message, @JsonProperty("finish_reason") String finishReason) {}
+
+    @JsonIgnoreProperties(ignoreUnknown = true)
+    record Message(String role, String content) {}
+}

@@ -1,14 +1,14 @@
 package com.aifitness.coach;
 
 /**
- * Genera un consiglio a partire dai dati dell'utente. Due implementazioni:
- * {@link RuleBasedCoachClient} (gratuita, predefinita) e {@link AnthropicCoachClient} (Claude, a pagamento).
- * La scelta avviene in {@link CoachConfig} solo tramite variabili d'ambiente.
+ * Genera il consiglio della scheda "Il tuo coach" a partire dai dati dell'utente.
+ * Oggi l'unica implementazione è {@link RuleBasedCoachClient} (gratuita, locale);
+ * l'interfaccia permette di sostituirla senza toccare service e controller.
  */
 public interface CoachClient {
 
     /**
-     * @param model identificativo di chi ha risposto: un modello Claude, oppure "rules-…" per il coach a regole
+     * @param model identificativo di chi ha risposto (es. "rules-v1")
      */
     record Result(CoachAdvice advice, String model) {}
 
@@ -19,7 +19,7 @@ public interface CoachClient {
         return true;
     }
 
-    /** Il servizio AI non ha prodotto un consiglio utilizzabile (errore, rifiuto, risposta troncata). */
+    /** Il servizio che genera i consigli non ha prodotto un risultato utilizzabile. */
     class UnavailableException extends RuntimeException {
         public UnavailableException(String message, Throwable cause) {
             super(message, cause);

@@ -67,8 +67,6 @@ export function CoachCard({ session, onUnauthorized }: Props) {
       if (code === 'COACH_COOLDOWN' && retryAfterSeconds) {
         setAvailableAt(Date.now() + retryAfterSeconds * 1000);
         setNow(Date.now());
-      } else if (code === 'COACH_NOT_CONFIGURED') {
-        setNotice({ kind: 'info', text: 'Il coach AI non è ancora attivo su questo server: manca la chiave API di Anthropic.' });
       } else if (code === 'PROFILE_REQUIRED') {
         setNotice({ kind: 'info', text: 'Completa il profilo qui a fianco per ricevere un consiglio.' });
       } else if (statusOf(err) === undefined) {
@@ -92,9 +90,7 @@ export function CoachCard({ session, onUnauthorized }: Props) {
         </h3>
         {latest && (
           <span className="card-sub">
-            <span className={`coach-badge ${latest.source === 'AI' ? 'ai' : ''}`}>
-              {latest.source === 'AI' ? 'AI · Claude' : 'Automatico'}
-            </span>{' '}
+            <span className="coach-badge">Automatico</span>{' '}
             {dateTimeOf(latest.createdAt)}
           </span>
         )}
@@ -165,9 +161,7 @@ export function CoachCard({ session, onUnauthorized }: Props) {
         {waiting && !busy && <span className="card-sub">disponibile dalle {timeOf(new Date(availableAt).toISOString())}</span>}
       </div>
       <p className="coach-disclaimer">
-        {latest?.source === 'AI'
-          ? "Consigli generati dall'AI: non sostituiscono il parere di un medico."
-          : 'Consigli automatici basati sui tuoi dati: non sostituiscono il parere di un medico.'}
+        Consigli automatici basati sui tuoi dati: non sostituiscono il parere di un medico.
       </p>
     </section>
   );
