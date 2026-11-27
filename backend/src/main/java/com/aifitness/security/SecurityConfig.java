@@ -1,0 +1,71 @@
+package com.aifitness.security;
+
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Configuration;
+
+import org.springframework.security.config.annotation.web.builders.HttpSecurity;
+import org.springframework.security.config.http.SessionCreationPolicy;
+
+import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
+import org.springframework.security.crypto.password.PasswordEncoder;
+
+import org.springframework.security.oauth2.jwt.JwtDecoder;
+import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationConverter;
+
+import org.springframework.security.web.SecurityFilterChain;
+
+@Configuration
+public class SecurityConfig {
+
+    @Bean
+    PasswordEncoder passwordEncoder() {
+        return new BCryptPasswordEncoder();
+    }
+
+    @Bean
+    SecurityFilterChain security(
+            HttpSecurity http,
+            JwtDecoder jwtDecoder
+    ) throws Exception {
+
+        return http
+                // API REST stateless con autenticazione Bearer
+                .csrf(csrf -> csrf.disable())
+                .sessionManagement(session
+                        -> session.sessionCreationPolicy(
+                                SessionCreationPolicy.STATELESS
+                        )
+                )
+                // Regole di accesso agli endpoint
+                .authorizeHttpRequests(auth -> auth
+                        // Registrazione e login pubblici
+                        .requestMatchers(
+                                "/api/v1/auth/register",
+                                "/api/v1/auth/login"
+                        ).permitAll()
+                        .requestMatchers(
+                                "/actuator/health"
+                        ).permitAll()
+                        // Accessibile soltanto con autenticazione valida
+                        .requestMatchers(
+                                "/api/v1/users/me"
+                        ).authenticated()
+                        // Tutti gli altri endpoint rimangono bloccati
+                        .anyRequest().denyAll()
+                )
+                // Disabilita autenticazione Basic e form login
+                .httpBasic(basic -> basic.disable())
+                .formLogin(form -> form.disable())
+                // Abilita autenticazione JWT Bearer
+                .oauth2ResourceServer(oauth2
+                        -> oauth2.jwt(jwt
+                                -> jwt
+                                        .decoder(jwtDecoder)
+                                        .jwtAuthenticationConverter(
+                                                new JwtAuthenticationConverter()
+                                        )
+                        )
+                )
+                .build();
+    }
+}

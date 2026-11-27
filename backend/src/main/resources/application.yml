@@ -1,0 +1,25 @@
+
+spring:
+  datasource:
+    url: ${DB_URL:jdbc:postgresql://localhost:5432/fitness}
+    username: ${DB_USER:fitness}
+    password: ${DB_PASSWORD:local_dev_only}
+
+  jpa:
+    hibernate:
+      ddl-auto: validate
+    open-in-view: false
+
+  flyway:
+    enabled: true
+
+server:
+  error:
+    include-message: never
+
+# Configurazione JWT
+app:
+  jwt:
+    secret: ${JWT_SECRET}
+    expiration-minutes: 60
+    issuer: ai-fitness-coach
