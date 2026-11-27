@@ -8,6 +8,7 @@ import java.util.UUID;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
@@ -314,6 +315,51 @@ class FitnessProfileServiceTest {
         assertEquals(
                 "Fitness profile request cannot be null",
                 exception.getMessage()
+        );
+
+        verifyNoInteractions(profiles, users);
+    }
+
+    @Test
+    void findsExistingProfile() {
+
+        UUID userId = UUID.randomUUID();
+
+        FitnessProfile profile = new FitnessProfile(
+                new User("fitness@example.com", "hashed-password")
+        );
+        profile.setHeightCm(178);
+        profile.setFitnessGoal("MAINTENANCE");
+
+        when(profiles.findByUser_Id(userId))
+                .thenReturn(Optional.of(profile));
+
+        Optional<FitnessProfileResponse> response
+                = service.findProfile(userId);
+
+        assertTrue(response.isPresent());
+        assertEquals(178, response.get().heightCm());
+        assertEquals("MAINTENANCE", response.get().fitnessGoal());
+        verifyNoInteractions(users);
+    }
+
+    @Test
+    void returnsEmptyWhenUserHasNoProfile() {
+
+        UUID userId = UUID.randomUUID();
+
+        when(profiles.findByUser_Id(userId))
+                .thenReturn(Optional.empty());
+
+        assertTrue(service.findProfile(userId).isEmpty());
+    }
+
+    @Test
+    void findRejectsNullUserIdWithoutAccessingDatabase() {
+
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> service.findProfile(null)
         );
 
         verifyNoInteractions(profiles, users);

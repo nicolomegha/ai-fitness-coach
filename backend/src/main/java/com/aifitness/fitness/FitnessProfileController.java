@@ -6,6 +6,7 @@ import java.util.UUID;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.oauth2.jwt.Jwt;
+import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -23,6 +24,21 @@ public class FitnessProfileController {
             FitnessProfileService service
     ) {
         this.service = service;
+    }
+
+    /** Profilo dell'utente autenticato: 200 se esiste, 404 se non è ancora stato compilato. */
+    @GetMapping("/profile")
+    public ResponseEntity<FitnessProfileResponse> getProfile(
+            @AuthenticationPrincipal Jwt jwt
+    ) {
+
+        UUID userId = UUID.fromString(
+            jwt.getSubject()
+        );
+
+        return ResponseEntity.of(
+            service.findProfile(userId)
+        );
     }
 
     @PutMapping("/profile")

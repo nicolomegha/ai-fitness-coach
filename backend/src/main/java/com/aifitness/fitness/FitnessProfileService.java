@@ -1,6 +1,7 @@
 
 package com.aifitness.fitness;
 
+import java.util.Optional;
 import java.util.UUID;
 
 import org.springframework.stereotype.Service;
@@ -21,6 +22,20 @@ public class FitnessProfileService {
     ) {
         this.profiles = profiles;
         this.users = users;
+    }
+
+    @Transactional(readOnly = true)
+    public Optional<FitnessProfileResponse> findProfile(UUID userId) {
+
+        if (userId == null) {
+            throw new IllegalArgumentException(
+                "User ID cannot be null"
+            );
+        }
+
+        return profiles
+            .findByUser_Id(userId)
+            .map(FitnessProfileResponse::from);
     }
 
     @Transactional

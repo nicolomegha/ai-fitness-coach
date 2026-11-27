@@ -10,6 +10,7 @@ Monorepo iniziale per web app fitness. Non è pronto per produzione.
 | `POST` | `/api/v1/auth/register` | No | Body `{email, password}` (password 12–128 caratteri). `201` con `{id, email}`; `409` con `{"error":"EMAIL_ALREADY_REGISTERED"}`. |
 | `POST` | `/api/v1/auth/login` | No | Body `{email, password}`. `200` con `{id, email, accessToken, tokenType:"Bearer"}`; `401` con `{"error":"INVALID_CREDENTIALS"}`. |
 | `GET` | `/api/v1/users/me` | Sì (Bearer) | Restituisce `{id, email}` letti dal token. |
+| `GET` | `/api/v1/fitness/profile` | Sì (Bearer) | Profilo fitness dell'utente autenticato. `200` con il profilo; `404` se non è ancora stato compilato. |
 | `PUT` | `/api/v1/fitness/profile` | Sì (Bearer) | Crea/aggiorna il profilo fitness (`heightCm`, `weightKg`, `birthDate`, `fitnessGoal`, `experienceLevel`, `trainingDaysPerWeek`). |
 | `GET` | `/actuator/health` | No | Health check. |
 
@@ -89,7 +90,6 @@ curl -i http://localhost:8080/api/v1/users/me -H "Authorization: Bearer $TOKEN"
 - Non sono stati eseguiti test end-to-end.
 
 ## Prossimi incrementi
-1. Aggiungere la lettura del profilo fitness (`GET /api/v1/fitness/profile`).
-2. Onboarding nell'interfaccia; chiarire il rapporto tra le tabelle di V1 non usate e `fitness_profiles`.
-3. API misurazioni autorizzate e trend.
-4. Dashboard reale e test di integrazione.
+1. Onboarding nell'interfaccia; chiarire il rapporto tra le tabelle di V1 non usate e `fitness_profiles`.
+2. API misurazioni autorizzate e trend.
+3. Dashboard reale e test di integrazione.
