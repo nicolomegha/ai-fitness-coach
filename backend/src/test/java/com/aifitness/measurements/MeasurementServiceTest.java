@@ -6,6 +6,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import java.math.BigDecimal;
@@ -27,7 +28,10 @@ import org.springframework.data.domain.PageRequest;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.server.ResponseStatusException;
 
+import com.aifitness.auth.User;
 import com.aifitness.auth.UserRepository;
+import com.aifitness.fitness.FitnessProfile;
+import com.aifitness.fitness.FitnessProfileRepository;
 import com.aifitness.measurements.MeasurementTrendResponse.MetricTrend;
 
 @ExtendWith(MockitoExtension.class)
@@ -41,13 +45,75 @@ class MeasurementServiceTest {
     @Mock
     private UserRepository users;
 
+    @Mock
+    private FitnessProfileRepository profiles;
+
     private MeasurementService service;
 
     private final UUID userId = UUID.randomUUID();
 
     @BeforeEach
     void setUp() {
-        service = new MeasurementService(measurements, users, Clock.fixed(NOW, ZoneOffset.UTC));
+        service = new MeasurementService(measurements, profiles, users, Clock.fixed(NOW, ZoneOffset.UTC));
+    }
+
+    @Test
+    void newLatestWeightUpdatesProfileWeight() {
+        FitnessProfile profile = profileWithWeight("80.00");
+        when(users.existsById(userId)).thenReturn(true);
+        when(measurements.saveAndFlush(any(BodyMeasurement.class))).thenAnswer(i -> i.getArgument(0));
+        when(measurements.findFirstByUserIdAndWeightKgIsNotNullOrderByMeasuredAtDesc(userId))
+            .thenReturn(Optional.of(measurement(NOW, "77.40", null)));
+        when(profiles.findByUser_Id(userId)).thenReturn(Optional.of(profile));
+
+        service.create(userId, new MeasurementRequest(null, new BigDecimal("77.40"), null, null, null));
+
+        assertEquals(new BigDecimal("77.40"), profile.getWeightKg());
+    }
+
+    @Test
+    void backdatedWeightKeepsProfileOnLatestMeasurement() {
+        FitnessProfile profile = profileWithWeight("77.40");
+        when(users.existsById(userId)).thenReturn(true);
+        when(measurements.saveAndFlush(any(BodyMeasurement.class))).thenAnswer(i -> i.getArgument(0));
+        // L'ultima misurazione resta quella di oggi, non quella retrodatata appena inserita.
+        when(measurements.findFirstByUserIdAndWeightKgIsNotNullOrderByMeasuredAtDesc(userId))
+            .thenReturn(Optional.of(measurement(NOW, "77.40", null)));
+        when(profiles.findByUser_Id(userId)).thenReturn(Optional.of(profile));
+
+        service.create(userId, new MeasurementRequest(NOW.minus(Duration.ofDays(30)), new BigDecimal("82.00"), null, null, null));
+
+        assertEquals(new BigDecimal("77.40"), profile.getWeightKg());
+    }
+
+    @Test
+    void measurementWithoutWeightDoesNotTouchProfile() {
+        when(users.existsById(userId)).thenReturn(true);
+        when(measurements.saveAndFlush(any(BodyMeasurement.class))).thenAnswer(i -> i.getArgument(0));
+
+        service.create(userId, new MeasurementRequest(null, null, new BigDecimal("85.00"), null, null));
+
+        verifyNoInteractions(profiles);
+    }
+
+    @Test
+    void deletingLatestWeightRevertsProfileToPreviousMeasurement() {
+        UUID id = UUID.randomUUID();
+        FitnessProfile profile = profileWithWeight("76.00");
+        when(measurements.findByIdAndUserId(id, userId)).thenReturn(Optional.of(measurement(NOW, "76.00", null)));
+        when(measurements.findFirstByUserIdAndWeightKgIsNotNullOrderByMeasuredAtDesc(userId))
+            .thenReturn(Optional.of(measurement(NOW.minus(Duration.ofDays(7)), "77.00", null)));
+        when(profiles.findByUser_Id(userId)).thenReturn(Optional.of(profile));
+
+        service.delete(userId, id);
+
+        assertEquals(new BigDecimal("77.00"), profile.getWeightKg());
+    }
+
+    private static FitnessProfile profileWithWeight(String weight) {
+        FitnessProfile profile = new FitnessProfile(new User("fitness@example.com", "hashed-password"));
+        profile.setWeightKg(new BigDecimal(weight));
+        return profile;
     }
 
     @Test

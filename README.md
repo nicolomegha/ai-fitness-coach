@@ -20,7 +20,9 @@ Monorepo iniziale per web app fitness. Non è pronto per produzione.
 
 Tutti gli altri path sono negati (`denyAll`); `/error` è aperto solo perché Spring possa restituire il codice d'errore corretto (es. `400`) invece di `403`, senza esporre dettagli. Il token JWT è firmato HS256, scade dopo 60 minuti e ha issuer `ai-fitness-coach`; non esistono refresh token né logout lato server.
 
-Schema Flyway: `V1__initial_schema.sql` (users e prime tabelle), `V2__create_fitness_profiles.sql` (fitness_profiles), `V3__cleanup_schema.sql` (rimuove le tabelle di V1 mai usate — user_profiles, user_goals, training_preferences — e rende obbligatori i campi del profilo). Tabelle attuali: `users`, `fitness_profiles` e `body_measurements` (misurazioni corporee).
+Schema Flyway: `V1__initial_schema.sql` (users e prime tabelle), `V2__create_fitness_profiles.sql` (fitness_profiles), `V3__cleanup_schema.sql` (rimuove le tabelle di V1 mai usate — user_profiles, user_goals, training_preferences — e rende obbligatori i campi del profilo), `V4__weight_from_measurements.sql` (crea la prima misurazione per i profili che non ne hanno e allinea il peso dei profili). Tabelle attuali: `users`, `fitness_profiles` e `body_measurements` (misurazioni corporee).
+
+**Peso unico:** la fonte di verità del peso sono le misurazioni; `fitness_profiles.weight_kg` ne è una copia allineata dal backend. Una nuova misurazione con il peso, se è la più recente, aggiorna il profilo (una retrodatata no); eliminando l'ultima, il profilo torna alla precedente. Salvare il profilo con un peso diverso dall'ultima misurazione crea una misurazione di adesso (così il peso dell'onboarding compare nel grafico).
 
 **Frontend** (React + Vite):
 - **Da non autenticati:** pagina di presentazione con due schede, **Accedi** e **Registrati**; dopo la registrazione si passa al login con l'email già compilata.
@@ -101,9 +103,24 @@ curl -s "http://localhost:8080/api/v1/measurements/trend?days=30" -H "Authorizat
 - JWT stateless senza revoca, logout o refresh token: un token resta valido fino alla scadenza (60 minuti).
 - CSRF è disabilitato perché l'API usa solo token Bearer; andrà rivisto se si passerà a cookie.
 - Il database contiene dati personali: non usare dati sanitari reali durante lo sviluppo iniziale.
-- Non sono stati eseguiti test end-to-end.
+- Non ci sono test end-to-end nel browser (es. Playwright): i flussi dell'interfaccia sono coperti da test dei componenti.
+
+## Test
+**Backend** (cartella `backend`):
+```bash
+mvn test     # test unitari e di sicurezza (MockMvc), veloci, senza Docker
+mvn verify   # in più i test di integrazione *IT.java: richiedono Docker in esecuzione
+```
+I test di integrazione (`ApiIT`) avviano un PostgreSQL 16 in Docker con Testcontainers, applicano le migrazioni Flyway e chiamano l'API con richieste HTTP vere: schema, autenticazione, profilo, misurazioni, isolamento tra utenti, peso unico e codici d'errore reali (`400` e non `403`). Testcontainers è fissato alla 1.21.4 perché la 1.20.x non è compatibile con Docker 29.
+
+**Frontend** (cartella `frontend`):
+```bash
+npm test             # una volta
+npm run test:watch   # in ascolto durante lo sviluppo
+```
+Vitest + Testing Library (jsdom): funzioni di calcolo (età, formattazione, scala del grafico) e componenti (login/registrazione, modulo profilo, modulo misurazioni, storico, grafico con tastiera). Le chiamate al backend sono simulate.
 
 ## Prossimi incrementi
-1. Test di integrazione con un database reale (es. Testcontainers) e test automatici del frontend.
-2. Allineare il peso del profilo con l'ultima misurazione (oggi sono dati separati).
-3. Coaching AI basato su profilo e andamento.
+1. Coaching AI basato su profilo e andamento.
+2. Test end-to-end nel browser (es. Playwright) ed esecuzione automatica dei test su GitHub (Actions).
+3. Rate limit su login e registrazione, verifica email.

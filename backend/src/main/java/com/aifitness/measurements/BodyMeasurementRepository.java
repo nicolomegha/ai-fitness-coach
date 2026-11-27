@@ -16,6 +16,9 @@ public interface BodyMeasurementRepository extends JpaRepository<BodyMeasurement
     /** Misurazioni dell'utente da {@code from} in poi, in ordine cronologico. */
     List<BodyMeasurement> findByUserIdAndMeasuredAtGreaterThanEqualOrderByMeasuredAtAsc(UUID userId, Instant from);
 
+    /** Ultima misurazione con il peso: è il "peso attuale" dell'utente. */
+    Optional<BodyMeasurement> findFirstByUserIdAndWeightKgIsNotNullOrderByMeasuredAtDesc(UUID userId);
+
     /** Cerca per id solo tra le misurazioni dell'utente: chi non ne è proprietario non la trova. */
     Optional<BodyMeasurement> findByIdAndUserId(UUID id, UUID userId);
 }

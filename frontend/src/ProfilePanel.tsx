@@ -18,6 +18,10 @@ type Props = {
   onLogout: () => void;
   /** Il backend ha rifiutato il token (scaduto o non valido). */
   onUnauthorized: () => void;
+  /** Cambia quando altrove cambiano i dati (es. nuova misurazione del peso): ricarica il profilo. */
+  dataVersion?: number;
+  /** Da chiamare dopo un salvataggio, perché il peso può creare una misurazione. */
+  onDataChange?: () => void;
 };
 
 type State =
@@ -25,13 +29,14 @@ type State =
   | { status: 'error' }
   | { status: 'ready'; profile: FitnessProfile | null };
 
-export function ProfilePanel({ session, onLogout, onUnauthorized }: Props) {
+export function ProfilePanel({ session, onLogout, onUnauthorized, dataVersion = 0, onDataChange }: Props) {
   const [state, setState] = useState<State>({ status: 'loading' });
   const [editing, setEditing] = useState(false);
   const [saved, setSaved] = useState(false);
 
   const load = useCallback(async () => {
-    setState({ status: 'loading' });
+    // Ricarica silenziosa se il profilo è già visibile: niente "Carico…" a ogni aggiornamento.
+    setState(s => (s.status === 'ready' ? s : { status: 'loading' }));
     try {
       setState({ status: 'ready', profile: await fetchProfile(session.token) });
     } catch (err) {
@@ -42,7 +47,7 @@ export function ProfilePanel({ session, onLogout, onUnauthorized }: Props) {
 
   useEffect(() => {
     void load();
-  }, [load]);
+  }, [load, dataVersion]);
 
   async function handleSave(input: ProfileInput) {
     try {
@@ -50,6 +55,7 @@ export function ProfilePanel({ session, onLogout, onUnauthorized }: Props) {
       setState({ status: 'ready', profile });
       setEditing(false);
       setSaved(true);
+      onDataChange?.();
     } catch (err) {
       if (statusOf(err) === 401) {
         onUnauthorized();

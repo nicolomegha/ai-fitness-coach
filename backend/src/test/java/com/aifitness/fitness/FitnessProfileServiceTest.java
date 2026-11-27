@@ -1,7 +1,10 @@
 package com.aifitness.fitness;
 
 import java.math.BigDecimal;
+import java.time.Clock;
+import java.time.Instant;
 import java.time.LocalDate;
+import java.time.ZoneOffset;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -9,12 +12,12 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.same;
-import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
@@ -25,6 +28,8 @@ import org.mockito.junit.jupiter.MockitoExtension;
 
 import com.aifitness.auth.User;
 import com.aifitness.auth.UserRepository;
+import com.aifitness.measurements.BodyMeasurement;
+import com.aifitness.measurements.BodyMeasurementRepository;
 
 @ExtendWith(MockitoExtension.class)
 class FitnessProfileServiceTest {
@@ -35,8 +40,69 @@ class FitnessProfileServiceTest {
     @Mock
     private UserRepository users;
 
-    @InjectMocks
+    @Mock
+    private BodyMeasurementRepository measurements;
+
+    private static final Instant NOW = Instant.parse("2026-11-27T10:00:00Z");
+
     private FitnessProfileService service;
+
+    @BeforeEach
+    void setUp() {
+        service = new FitnessProfileService(profiles, users, measurements, Clock.fixed(NOW, ZoneOffset.UTC));
+    }
+
+    @Test
+    void recordsWeightAsMeasurementWhenUserHasNone() {
+        UUID userId = UUID.randomUUID();
+        FitnessProfile existing = new FitnessProfile(new User("fitness@example.com", "hashed-password"));
+        when(profiles.findByUser_Id(userId)).thenReturn(Optional.of(existing));
+        when(profiles.saveAndFlush(existing)).thenReturn(existing);
+        when(measurements.findFirstByUserIdAndWeightKgIsNotNullOrderByMeasuredAtDesc(userId)).thenReturn(Optional.empty());
+
+        service.saveProfile(userId, request(new BigDecimal("78.50")));
+
+        ArgumentCaptor<BodyMeasurement> saved = ArgumentCaptor.forClass(BodyMeasurement.class);
+        verify(measurements).save(saved.capture());
+        assertEquals(userId, saved.getValue().getUserId());
+        assertEquals(NOW, saved.getValue().getMeasuredAt());
+        assertEquals(new BigDecimal("78.50"), saved.getValue().getWeightKg());
+    }
+
+    @Test
+    void doesNotRecordWeightWhenUnchangedFromLatestMeasurement() {
+        UUID userId = UUID.randomUUID();
+        FitnessProfile existing = new FitnessProfile(new User("fitness@example.com", "hashed-password"));
+        when(profiles.findByUser_Id(userId)).thenReturn(Optional.of(existing));
+        when(profiles.saveAndFlush(existing)).thenReturn(existing);
+        when(measurements.findFirstByUserIdAndWeightKgIsNotNullOrderByMeasuredAtDesc(userId)).thenReturn(Optional.of(
+            new BodyMeasurement(userId, NOW.minusSeconds(86400), new BigDecimal("78.5"), null, null, null)
+        ));
+
+        // 78.50 e 78.5 sono lo stesso peso.
+        service.saveProfile(userId, request(new BigDecimal("78.50")));
+
+        verify(measurements, never()).save(any());
+    }
+
+    @Test
+    void recordsWeightWhenDifferentFromLatestMeasurement() {
+        UUID userId = UUID.randomUUID();
+        FitnessProfile existing = new FitnessProfile(new User("fitness@example.com", "hashed-password"));
+        when(profiles.findByUser_Id(userId)).thenReturn(Optional.of(existing));
+        when(profiles.saveAndFlush(existing)).thenReturn(existing);
+        when(measurements.findFirstByUserIdAndWeightKgIsNotNullOrderByMeasuredAtDesc(userId)).thenReturn(Optional.of(
+            new BodyMeasurement(userId, NOW.minusSeconds(86400), new BigDecimal("80.00"), null, null, null)
+        ));
+
+        service.saveProfile(userId, request(new BigDecimal("78.50")));
+
+        verify(measurements).save(any(BodyMeasurement.class));
+    }
+
+    private static FitnessProfileRequest request(BigDecimal weight) {
+        return new FitnessProfileRequest(178, weight, LocalDate.of(1995, 6, 15), "MUSCLE_GAIN", "INTERMEDIATE", 4);
+    }
 
     @Test
     void createsProfileWhenUserHasNoExistingProfile() {

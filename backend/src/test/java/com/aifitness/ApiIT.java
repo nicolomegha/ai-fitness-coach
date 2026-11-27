@@ -1,0 +1,253 @@
+package com.aifitness;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import java.security.SecureRandom;
+import java.time.Instant;
+import java.time.LocalDate;
+import java.time.temporal.ChronoUnit;
+import java.util.Base64;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.web.client.TestRestTemplate;
+import org.springframework.boot.testcontainers.service.connection.ServiceConnection;
+import org.springframework.http.HttpEntity;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpMethod;
+import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.test.context.DynamicPropertyRegistry;
+import org.springframework.test.context.DynamicPropertySource;
+import org.testcontainers.containers.PostgreSQLContainer;
+import org.testcontainers.junit.jupiter.Container;
+import org.testcontainers.junit.jupiter.Testcontainers;
+
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
+
+/**
+ * Test end-to-end dell'API: applicazione completa su porta reale, migrazioni Flyway su PostgreSQL 16
+ * in Docker, richieste HTTP vere. Copre ciò che i test con MockMvc non vedono, come l'inoltro
+ * degli errori a /error (che in passato trasformava ogni 400 in 403).
+ */
+@Testcontainers
+@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
+class ApiIT {
+
+    @Container
+    @ServiceConnection
+    static final PostgreSQLContainer<?> POSTGRES = new PostgreSQLContainer<>("postgres:16-alpine");
+
+    @DynamicPropertySource
+    static void jwtSecret(DynamicPropertyRegistry registry) {
+        byte[] key = new byte[32];
+        new SecureRandom().nextBytes(key);
+        registry.add("app.jwt.secret", () -> Base64.getEncoder().encodeToString(key));
+    }
+
+    private static final String PASSWORD = "UnaPasswordLunga123!";
+
+    @Autowired
+    private TestRestTemplate http;
+
+    @Autowired
+    private JdbcTemplate jdbc;
+
+    @Autowired
+    private ObjectMapper json;
+
+    // ---------------------------------------------------------------- schema
+
+    @Test
+    void migrationsProduceExpectedSchema() {
+        List<String> versions = jdbc.queryForList(
+            "select version from flyway_schema_history where success order by installed_rank", String.class);
+        assertEquals(List.of("1", "2", "3", "4"), versions);
+
+        List<String> tables = jdbc.queryForList(
+            "select table_name from information_schema.tables where table_schema = 'public' "
+                + "and table_name <> 'flyway_schema_history' order by table_name", String.class);
+        assertEquals(List.of("body_measurements", "fitness_profiles", "users"), tables);
+    }
+
+    // ---------------------------------------------------------------- auth
+
+    @Test
+    void registerLoginAndCurrentUser() throws Exception {
+        String email = uniqueEmail();
+
+        assertEquals(201, register(email).getStatusCode().value());
+        assertEquals(409, register(email).getStatusCode().value());
+
+        assertEquals(401, call(HttpMethod.POST, "/api/v1/auth/login",
+            Map.of("email", email, "password", "sbagliata-123456"), null).getStatusCode().value());
+
+        String token = login(email);
+        ResponseEntity<String> me = call(HttpMethod.GET, "/api/v1/users/me", null, token);
+        assertEquals(200, me.getStatusCode().value());
+        assertEquals(email, body(me).get("email").asText());
+
+        assertEquals(401, call(HttpMethod.GET, "/api/v1/users/me", null, null).getStatusCode().value());
+        assertEquals(401, call(HttpMethod.GET, "/api/v1/users/me", null, "token-non-valido").getStatusCode().value());
+        assertEquals(403, call(HttpMethod.GET, "/api/v1/non-esiste", null, token).getStatusCode().value());
+    }
+
+    @Test
+    void invalidRegistrationReturns400NotForbidden() {
+        ResponseEntity<String> res = call(HttpMethod.POST, "/api/v1/auth/register",
+            Map.of("email", "non-una-email", "password", "corta"), null);
+        assertEquals(400, res.getStatusCode().value());
+    }
+
+    // ---------------------------------------------------------------- profilo
+
+    @Test
+    void profileLifecycleAndValidation() throws Exception {
+        String token = newUserToken();
+
+        assertEquals(404, call(HttpMethod.GET, "/api/v1/fitness/profile", null, token).getStatusCode().value());
+
+        String minor = LocalDate.now().minusYears(17).toString();
+        assertEquals(400, putProfile(token, "80.00", minor).getStatusCode().value());
+        assertEquals(400, call(HttpMethod.PUT, "/api/v1/fitness/profile",
+            Map.of("heightCm", 180), token).getStatusCode().value());
+
+        assertEquals(200, putProfile(token, "80.00", "1995-05-10").getStatusCode().value());
+
+        ResponseEntity<String> got = call(HttpMethod.GET, "/api/v1/fitness/profile", null, token);
+        assertEquals(200, got.getStatusCode().value());
+        assertEquals("MUSCLE_GAIN", body(got).get("fitnessGoal").asText());
+        assertEquals(0, body(got).get("weightKg").decimalValue().compareTo(new java.math.BigDecimal("80")));
+    }
+
+    // ---------------------------------------------------------------- peso unico
+
+    @Test
+    void profileWeightFollowsLatestMeasurement() throws Exception {
+        String token = newUserToken();
+
+        // L'onboarding registra il peso anche come prima misurazione.
+        putProfile(token, "80.00", "1995-05-10");
+        assertEquals(List.of(80.0), weights(token));
+
+        // Stesso peso al salvataggio successivo: nessuna misurazione duplicata.
+        putProfile(token, "80.00", "1995-05-10");
+        assertEquals(1, weights(token).size());
+
+        // Nuova misurazione: diventa il peso del profilo.
+        String latestId = body(postMeasurement(token, Map.of("weightKg", 78.0))).get("id").asText();
+        assertEquals(78.0, profileWeight(token));
+
+        // Misurazione retrodatata: non cambia il peso attuale.
+        String lastMonth = Instant.now().minus(30, ChronoUnit.DAYS).toString();
+        assertEquals(201, postMeasurement(token, Map.of("measuredAt", lastMonth, "weightKg", 85.0)).getStatusCode().value());
+        assertEquals(78.0, profileWeight(token));
+
+        // Eliminando l'ultima, il profilo torna alla precedente in ordine di data (80 di oggi, non 85).
+        assertEquals(204, call(HttpMethod.DELETE, "/api/v1/measurements/" + latestId, null, token).getStatusCode().value());
+        assertEquals(80.0, profileWeight(token));
+    }
+
+    // ---------------------------------------------------------------- misurazioni
+
+    @Test
+    void measurementsAreValidatedAndIsolatedPerUser() throws Exception {
+        String alice = newUserToken();
+        String bob = newUserToken();
+
+        assertEquals(400, postMeasurement(alice, Map.of()).getStatusCode().value());
+        assertEquals(400, postMeasurement(alice, Map.of("weightKg", 10)).getStatusCode().value());
+        assertEquals(400, postMeasurement(alice, Map.of(
+            "measuredAt", Instant.now().plus(2, ChronoUnit.DAYS).toString(), "weightKg", 70)).getStatusCode().value());
+
+        String tenDaysAgo = Instant.now().minus(10, ChronoUnit.DAYS).toString();
+        postMeasurement(alice, Map.of("measuredAt", tenDaysAgo, "weightKg", 80.0, "waistCm", 90.0));
+        ResponseEntity<String> created = postMeasurement(alice, Map.of("weightKg", 78.5));
+        assertEquals(201, created.getStatusCode().value());
+        String id = body(created).get("id").asText();
+        assertTrue(created.getHeaders().getLocation().toString().endsWith(id));
+
+        JsonNode trend = body(call(HttpMethod.GET, "/api/v1/measurements/trend?days=30", null, alice));
+        assertEquals(-1.5, trend.get("weightKg").get("change").asDouble(), 0.001);
+        assertEquals(2, trend.get("weightKg").get("count").asInt());
+        assertEquals(1, trend.get("waistCm").get("count").asInt());
+        assertTrue(trend.get("hipCm").isNull());
+
+        // Bob non vede né elimina le misurazioni di Alice.
+        assertEquals(0, body(call(HttpMethod.GET, "/api/v1/measurements", null, bob)).size());
+        assertEquals(404, call(HttpMethod.DELETE, "/api/v1/measurements/" + id, null, bob).getStatusCode().value());
+        assertEquals(2, body(call(HttpMethod.GET, "/api/v1/measurements", null, alice)).size());
+
+        assertEquals(400, call(HttpMethod.GET, "/api/v1/measurements?limit=1000", null, alice).getStatusCode().value());
+        assertEquals(400, call(HttpMethod.DELETE, "/api/v1/measurements/non-un-uuid", null, alice).getStatusCode().value());
+    }
+
+    // ---------------------------------------------------------------- helper
+
+    private static String uniqueEmail() {
+        return "it-" + UUID.randomUUID() + "@example.test";
+    }
+
+    private ResponseEntity<String> register(String email) {
+        return call(HttpMethod.POST, "/api/v1/auth/register", Map.of("email", email, "password", PASSWORD), null);
+    }
+
+    private String login(String email) throws Exception {
+        ResponseEntity<String> res = call(HttpMethod.POST, "/api/v1/auth/login",
+            Map.of("email", email, "password", PASSWORD), null);
+        assertEquals(200, res.getStatusCode().value());
+        return body(res).get("accessToken").asText();
+    }
+
+    private String newUserToken() throws Exception {
+        String email = uniqueEmail();
+        register(email);
+        return login(email);
+    }
+
+    private ResponseEntity<String> putProfile(String token, String weight, String birthDate) {
+        return call(HttpMethod.PUT, "/api/v1/fitness/profile", Map.of(
+            "heightCm", 180,
+            "weightKg", new java.math.BigDecimal(weight),
+            "birthDate", birthDate,
+            "fitnessGoal", "MUSCLE_GAIN",
+            "experienceLevel", "BEGINNER",
+            "trainingDaysPerWeek", 3
+        ), token);
+    }
+
+    private ResponseEntity<String> postMeasurement(String token, Map<String, ?> measurement) {
+        return call(HttpMethod.POST, "/api/v1/measurements", measurement, token);
+    }
+
+    private double profileWeight(String token) throws Exception {
+        return body(call(HttpMethod.GET, "/api/v1/fitness/profile", null, token)).get("weightKg").asDouble();
+    }
+
+    /** Pesi registrati, dal più recente. */
+    private List<Double> weights(String token) throws Exception {
+        JsonNode list = body(call(HttpMethod.GET, "/api/v1/measurements", null, token));
+        return java.util.stream.StreamSupport.stream(list.spliterator(), false)
+            .filter(m -> !m.get("weightKg").isNull())
+            .map(m -> m.get("weightKg").asDouble())
+            .toList();
+    }
+
+    private ResponseEntity<String> call(HttpMethod method, String path, Object body, String token) {
+        HttpHeaders headers = new HttpHeaders();
+        headers.setContentType(MediaType.APPLICATION_JSON);
+        if (token != null) headers.setBearerAuth(token);
+        return http.exchange(path, method, new HttpEntity<>(body, headers), String.class);
+    }
+
+    private JsonNode body(ResponseEntity<String> res) throws Exception {
+        return json.readTree(res.getBody());
+    }
+}

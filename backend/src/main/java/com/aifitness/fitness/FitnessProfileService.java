@@ -1,6 +1,8 @@
 
 package com.aifitness.fitness;
 
+import java.math.BigDecimal;
+import java.time.Clock;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -9,19 +11,27 @@ import org.springframework.transaction.annotation.Transactional;
 
 import com.aifitness.auth.User;
 import com.aifitness.auth.UserRepository;
+import com.aifitness.measurements.BodyMeasurement;
+import com.aifitness.measurements.BodyMeasurementRepository;
 
 @Service
 public class FitnessProfileService {
 
     private final FitnessProfileRepository profiles;
     private final UserRepository users;
+    private final BodyMeasurementRepository measurements;
+    private final Clock clock;
 
     public FitnessProfileService(
             FitnessProfileRepository profiles,
-            UserRepository users
+            UserRepository users,
+            BodyMeasurementRepository measurements,
+            Clock clock
     ) {
         this.profiles = profiles;
         this.users = users;
+        this.measurements = measurements;
+        this.clock = clock;
     }
 
     @Transactional(readOnly = true)
@@ -81,6 +91,23 @@ public class FitnessProfileService {
 
         FitnessProfile saved = profiles.saveAndFlush(profile);
 
+        recordWeightIfChanged(userId, request.weightKg());
+
         return FitnessProfileResponse.from(saved);
+    }
+
+    /**
+     * Le misurazioni sono la fonte di verità del peso: un peso nuovo inserito dal profilo
+     * (es. all'onboarding) diventa una misurazione di adesso, così compare anche nel grafico.
+     */
+    private void recordWeightIfChanged(UUID userId, BigDecimal weightKg) {
+        boolean sameAsLatest = measurements
+            .findFirstByUserIdAndWeightKgIsNotNullOrderByMeasuredAtDesc(userId)
+            .map(latest -> latest.getWeightKg().compareTo(weightKg) == 0)
+            .orElse(false);
+
+        if (!sameAsLatest) {
+            measurements.save(new BodyMeasurement(userId, clock.instant(), weightKg, null, null, null));
+        }
     }
 }

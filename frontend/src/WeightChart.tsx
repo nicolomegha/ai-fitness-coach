@@ -144,7 +144,7 @@ export function WeightChart({ points, from, to, unit }: Props) {
 }
 
 /** Scala "rotonda" per l'asse Y con circa 4 tacche e un minimo di respiro sopra e sotto. */
-function niceScale(lo: number, hi: number) {
+export function niceScale(lo: number, hi: number) {
   if (lo === hi) {
     lo -= 1;
     hi += 1;

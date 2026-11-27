@@ -24,11 +24,15 @@ type Props = {
   onUnauthorized: () => void;
   /** Colonna laterale sotto il modulo misurazioni (pannello profilo). */
   children: ReactNode;
+  /** Cambia quando cambiano i dati (anche dal profilo): ricarica misurazioni e andamento. */
+  dataVersion?: number;
+  /** Da chiamare dopo ogni modifica, perché il peso del profilo segue le misurazioni. */
+  onDataChange?: () => void;
 };
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
-export function Dashboard({ session, onUnauthorized, children }: Props) {
+export function Dashboard({ session, onUnauthorized, children, dataVersion = 0, onDataChange }: Props) {
   const [days, setDays] = useState<number>(30);
   const [measurements, setMeasurements] = useState<Measurement[] | null>(null);
   const [trend, setTrend] = useState<Trend | null>(null);
@@ -66,20 +70,25 @@ export function Dashboard({ session, onUnauthorized, children }: Props) {
 
   useEffect(() => {
     void loadMeasurements();
-  }, [loadMeasurements]);
+  }, [loadMeasurements, dataVersion]);
 
   useEffect(() => {
     void loadTrend();
-  }, [loadTrend]);
+  }, [loadTrend, dataVersion]);
+
+  async function afterChange() {
+    if (onDataChange) onDataChange(); // ricarica qui e nel profilo
+    else await Promise.all([loadMeasurements(), loadTrend()]);
+  }
 
   async function handleAdd(input: MeasurementInput) {
     await guard(createMeasurement(session.token, input));
-    await Promise.all([loadMeasurements(), loadTrend()]);
+    await afterChange();
   }
 
   async function handleDelete(id: string) {
     await guard(deleteMeasurement(session.token, id));
-    await Promise.all([loadMeasurements(), loadTrend()]);
+    await afterChange();
   }
 
   // Finestra del grafico: ricalcolata quando cambiano periodo o dati.

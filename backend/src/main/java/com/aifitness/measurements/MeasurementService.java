@@ -15,6 +15,7 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
 import com.aifitness.auth.UserRepository;
+import com.aifitness.fitness.FitnessProfileRepository;
 import com.aifitness.measurements.MeasurementTrendResponse.MetricTrend;
 
 @Service
@@ -24,11 +25,18 @@ public class MeasurementService {
     static final Duration CLOCK_SKEW = Duration.ofMinutes(5);
 
     private final BodyMeasurementRepository measurements;
+    private final FitnessProfileRepository profiles;
     private final UserRepository users;
     private final Clock clock;
 
-    public MeasurementService(BodyMeasurementRepository measurements, UserRepository users, Clock clock) {
+    public MeasurementService(
+            BodyMeasurementRepository measurements,
+            FitnessProfileRepository profiles,
+            UserRepository users,
+            Clock clock
+    ) {
         this.measurements = measurements;
+        this.profiles = profiles;
         this.users = users;
         this.clock = clock;
     }
@@ -59,6 +67,9 @@ public class MeasurementService {
             request.hipCm(),
             request.chestCm()
         ));
+        if (saved.getWeightKg() != null) {
+            syncProfileWeight(userId);
+        }
         return MeasurementResponse.from(saved);
     }
 
@@ -97,6 +108,25 @@ public class MeasurementService {
             .findByIdAndUserId(measurementId, userId)
             .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Measurement not found"));
         measurements.delete(measurement);
+        measurements.flush();
+        if (measurement.getWeightKg() != null) {
+            syncProfileWeight(userId);
+        }
+    }
+
+    /**
+     * Il peso del profilo segue l'ultima misurazione con il peso (la fonte di verità sono le misurazioni).
+     * Una misurazione retrodatata non cambia il peso attuale; se non resta nessuna misurazione con il peso,
+     * il profilo conserva l'ultimo valore noto.
+     */
+    private void syncProfileWeight(UUID userId) {
+        measurements.findFirstByUserIdAndWeightKgIsNotNullOrderByMeasuredAtDesc(userId).ifPresent(latest ->
+            profiles.findByUser_Id(userId).ifPresent(profile -> {
+                if (profile.getWeightKg() == null || profile.getWeightKg().compareTo(latest.getWeightKg()) != 0) {
+                    profile.setWeightKg(latest.getWeightKg());
+                }
+            })
+        );
     }
 
     /** {@code chronological} deve essere ordinata dalla più vecchia alla più recente. */

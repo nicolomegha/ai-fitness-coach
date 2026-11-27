@@ -10,6 +10,9 @@ import './style.css';
 function App() {
   const [session, setSession] = useState<Session | null>(() => loadSession());
   const [notice, setNotice] = useState<string>();
+  // Incrementato a ogni modifica di profilo o misurazioni: dashboard e profilo si ricaricano a vicenda.
+  const [dataVersion, setDataVersion] = useState(0);
+  const handleDataChange = useCallback(() => setDataVersion(v => v + 1), []);
 
   const logout = useCallback((reason?: string) => {
     clearSession();
@@ -47,8 +50,19 @@ function App() {
         <span className="tag">EARLY ACCESS · v0.1</span>
       </header>
       {session ? (
-        <Dashboard session={session} onUnauthorized={handleUnauthorized}>
-          <ProfilePanel session={session} onLogout={() => logout()} onUnauthorized={handleUnauthorized} />
+        <Dashboard
+          session={session}
+          onUnauthorized={handleUnauthorized}
+          dataVersion={dataVersion}
+          onDataChange={handleDataChange}
+        >
+          <ProfilePanel
+            session={session}
+            onLogout={() => logout()}
+            onUnauthorized={handleUnauthorized}
+            dataVersion={dataVersion}
+            onDataChange={handleDataChange}
+          />
         </Dashboard>
       ) : (
       <main>
