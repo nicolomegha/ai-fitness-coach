@@ -19,6 +19,11 @@ public interface ChatModel {
      */
     String replyJson(String system, String user);
 
+    /** Come {@link #replyJson(String, String)}, con un limite di token di risposta diverso dal predefinito. */
+    default String replyJson(String system, String user, int maxCompletionTokens) {
+        return replyJson(system, user);
+    }
+
     /** Manca la chiave API: la chat non è attiva su questo server. */
     class NotConfiguredException extends RuntimeException {
         public NotConfiguredException() {

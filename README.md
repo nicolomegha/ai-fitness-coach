@@ -28,11 +28,20 @@ Monorepo iniziale per web app fitness. Non è pronto per produzione.
 | `GET` | `/api/v1/nutrition/foods/products/{codice}` | Sì (Bearer) | Valori per 100 g di un prodotto Open Food Facts. `404` se non esiste o non ha le calorie; `502 FOODS_UNAVAILABLE`. |
 | `GET` | `/api/v1/nutrition/foods/recent` | Sì (Bearer) | Alimenti già registrati (senza doppioni), con i valori per 100 g ricavati dalla porzione. |
 | `POST` | `/api/v1/nutrition/estimate` | Sì (Bearer) | Stima con l'AI `{description}` (3–500 caratteri): `{items:[{name, grams, kcal, proteinG, carbsG, fatG, fiberG}], remainingToday}`. Non salva nulla. `503 AI_NOT_CONFIGURED`, `429 ESTIMATE_DAILY_LIMIT` / `AI_RATE_LIMITED` con `Retry-After`, `502 AI_UNAVAILABLE`. |
+| `GET` | `/api/v1/training/exercises?q=` | Sì (Bearer) | Catalogo esercizi (chiave, nome, gruppo, tipo `STRENGTH`/`BODYWEIGHT`/`CARDIO`); con `q` solo quelli che corrispondono. |
+| `GET` | `/api/v1/training/workouts?from=&to=` | Sì (Bearer) | Allenamenti dal più recente (default ultimi 30 giorni, intervallo massimo 366) con esercizi, serie, `totalSets` e `volumeKg`. |
+| `POST` | `/api/v1/training/workouts` | Sì (Bearer) | `{performedOn, title, durationMin?, perceivedEffort? (1–10), notes?, planId?, planDay?, sets:[{exerciseKey?, exerciseName, reps?, weightKg?, durationSec?, distanceKm?}]}`; ogni serie ha ripetizioni oppure tempo/distanza. Un nome uguale a un esercizio del catalogo viene collegato al catalogo. `201`; `400 FUTURE_DATE` / `INVALID_PLAN`; `404 UNKNOWN_EXERCISE`. |
+| `DELETE` | `/api/v1/training/workouts/{id}` | Sì (Bearer) | `204`; `404` se non esiste o è di un altro utente. |
+| `GET` | `/api/v1/training/summary?weeks=8` | Sì (Bearer) | Allenamenti, minuti e volume per settimana (1–52 settimane, da lunedì) e obiettivo settimanale del profilo. |
+| `GET` | `/api/v1/training/exercises/used` | Sì (Bearer) | Esercizi registrati nell'ultimo anno, con `id` (chiave del catalogo o `custom:nome`). |
+| `GET` | `/api/v1/training/progress?exercise=` | Sì (Bearer) | Per data: carico e ripetizioni della serie migliore, massimale stimato (Epley, serie fino a 12 ripetizioni), volume, durata e distanza. `404 UNKNOWN_EXERCISE`. |
+| `GET` | `/api/v1/training/plan` | Sì (Bearer) | Piano attivo (`null` se assente) e settimana in corso: allenamenti fatti, obiettivo, sessioni del piano già svolte. |
+| `POST` | `/api/v1/training/plan` | Sì (Bearer) | Nuovo piano: con la chiave Groq lo prepara l'AI (`source: AI`, 5 al giorno per utente), senza usa le regole (`RULES`). `201`; `409 PROFILE_REQUIRED` / `NO_TRAINING_DAYS`; `429 PLAN_DAILY_LIMIT` / `AI_RATE_LIMITED`; `502 AI_UNAVAILABLE`. |
 | `GET` | `/actuator/health` | No | Health check. |
 
 Tutti gli altri path sono negati (`denyAll`); `/error` è aperto solo perché Spring possa restituire il codice d'errore corretto (es. `400`) invece di `403`, senza esporre dettagli. Il token JWT è firmato HS256, scade dopo 60 minuti e ha issuer `ai-fitness-coach`; non esistono refresh token né logout lato server.
 
-Schema Flyway: `V1__initial_schema.sql` (users e prime tabelle), `V2__create_fitness_profiles.sql` (fitness_profiles), `V3__cleanup_schema.sql` (rimuove le tabelle di V1 mai usate — user_profiles, user_goals, training_preferences — e rende obbligatori i campi del profilo), `V4__weight_from_measurements.sql` (crea la prima misurazione per i profili che non ne hanno e allinea il peso dei profili), `V5__create_coach_advice.sql` (consigli del coach), `V6__profile_sex_activity.sql` (sesso e attività quotidiana nel profilo, per il fabbisogno calorico), `V7__create_food_entries.sql` (diario alimentare). Tabelle attuali: `users`, `fitness_profiles`, `body_measurements` (misurazioni corporee), `coach_advice` e `food_entries`.
+Schema Flyway: `V1__initial_schema.sql` (users e prime tabelle), `V2__create_fitness_profiles.sql` (fitness_profiles), `V3__cleanup_schema.sql` (rimuove le tabelle di V1 mai usate — user_profiles, user_goals, training_preferences — e rende obbligatori i campi del profilo), `V4__weight_from_measurements.sql` (crea la prima misurazione per i profili che non ne hanno e allinea il peso dei profili), `V5__create_coach_advice.sql` (consigli del coach), `V6__profile_sex_activity.sql` (sesso e attività quotidiana nel profilo, per il fabbisogno calorico), `V7__create_food_entries.sql` (diario alimentare), `V8__create_training.sql` (allenamenti, serie e piani). Tabelle attuali: `users`, `fitness_profiles`, `body_measurements` (misurazioni corporee), `coach_advice`, `food_entries`, `workouts`, `workout_sets` e `training_plans`.
 
 **Diario alimentare — sezione "Alimentazione":** quattro pasti al giorno, totali confrontati con gli obiettivi, ultimi 7 giorni. Si aggiunge cibo in tre modi:
 - *Cerca*: alimenti di base interni (circa 100, valori medi per 100 g in `backend/src/main/resources/nutrition/base-foods.csv`), alimenti già usati e prodotti confezionati di [Open Food Facts](https://world.openfoodfacts.org) (dati aperti ODbL; ricerca su search.openfoodfacts.org, valori dall'API v2 del prodotto, risultati in cache per un'ora). Si sceglie la quantità e l'app calcola i valori della porzione.
@@ -40,6 +49,12 @@ Schema Flyway: `V1__initial_schema.sql` (users e prime tabelle), `V2__create_fit
 - *Manuale*: nome, calorie e macronutrienti.
 
 Ogni riga salva i valori della porzione mangiata, così i totali restano corretti anche se la fonte cambia.
+
+**Allenamenti — sezione "Allenamenti":**
+- *Questa settimana*: allenamenti fatti rispetto ai giorni del profilo e sessioni del piano già svolte, ognuna con "Inizia".
+- *Registra allenamento*: esercizi dal catalogo interno (circa 55, `backend/src/main/resources/training/exercises.csv`) o personalizzati; serie con ripetizioni e kg, oppure minuti e km per il cardio (secondi per plank e simili). Partendo da una sessione del piano, esercizi e numero di serie sono già pronti.
+- *Il tuo piano*: con la chiave Groq lo genera l'AI dal profilo (età, sesso, obiettivo, esperienza, giorni) e dagli allenamenti delle ultime 4 settimane, scegliendo solo esercizi del catalogo; la risposta viene validata (numero di sessioni, esercizi noti, serie e recuperi nei limiti). Senza chiave c'è un piano a regole: full body fino a 3 giorni, parte alta/bassa a 4, spinta/trazione/gambe da 5; varianti più semplici per i principianti; ripetizioni e recuperi secondo l'obiettivo, con cardio leggero per il dimagrimento.
+- *Progressi*: per ogni esercizio il massimale stimato (formula di Epley), oppure distanza, durata o ripetizioni; *Ultime 8 settimane* con allenamenti e volume.
 
 **Obiettivi — scheda "Obiettivi giornalieri":** calcolati dal backend (`TargetCalculator`) e mai salvati, quindi seguono sempre l'ultimo peso registrato. Metabolismo basale con la formula Mifflin-St Jeor; fattore di attività = attività quotidiana (1,20 / 1,30 / 1,45 / 1,60) + 0,05 per ogni allenamento settimanale; fabbisogno = metabolismo × fattore. Obiettivo: dimagrimento −20% (al massimo −750 kcal, nessun deficit se il BMI è sotto 18,5), aumento massa +10% (al massimo +300 kcal), mantenimento 0. Soglia minima 1.200 kcal (donna) / 1.500 kcal (uomo). Proteine 2,0 / 1,6 / 1,8 g per kg (dimagrimento / mantenimento / massa), calcolate su un peso di riferimento limitato a BMI 27; grassi al 25% delle calorie (minimo 0,6 g/kg); carboidrati il resto; fibre 14 g ogni 1.000 kcal; acqua 35 ml/kg. Sono stime di partenza: con il diario alimentare potranno essere corrette sul fabbisogno reale osservato.
 
@@ -78,6 +93,7 @@ cp .env.example .env
 | `GROQ_MODEL` | backend | Facoltativa. Default `openai/gpt-oss-120b`. |
 | `CHAT_DAILY_LIMIT_PER_USER` | backend | Facoltativa. Messaggi di chat per utente al giorno (default `30`). |
 | `ESTIMATE_DAILY_LIMIT_PER_USER` | backend | Facoltativa. Stime dei pasti con l'AI per utente al giorno (default `20`). |
+| `PLAN_DAILY_LIMIT_PER_USER` | backend | Facoltativa. Piani di allenamento generati con l'AI per utente al giorno (default `5`; il piano a regole non ha limiti). |
 | `OFF_USER_AGENT` | backend | Facoltativa. User-Agent per Open Food Facts (default `FormaAI/0.1`); in produzione aggiungi un contatto, come chiede il servizio. `OFF_SEARCH_URL` e `OFF_PRODUCT_URL` cambiano gli indirizzi (es. nei test). |
 
 Docker Compose legge `.env` automaticamente. **Il backend no:** `application.yml` non importa il file `.env`, quindi con `mvn spring-boot:run` le variabili vanno impostate nella shell prima dell'avvio. Esempio PowerShell (stessi valori del tuo `.env`):
@@ -135,6 +151,7 @@ curl -s "http://localhost:8080/api/v1/measurements/trend?days=30" -H "Authorizat
 - Il database contiene dati personali: non usare dati sanitari reali durante lo sviluppo iniziale.
 - Il coach a regole non invia dati all'esterno. La chat invia a Groq (server negli Stati Uniti) i messaggi dell'utente, il profilo e le misurazioni, senza dati identificativi. Secondo la documentazione di Groq gli input non vengono conservati di default, salvo log temporanei fino a 30 giorni per errori o abusi; nelle impostazioni Data Controls si può attivare la Zero Data Retention. Prima di attivare la chat con utenti reali servono informativa privacy e consenso per i dati relativi alla salute.
 - Diario alimentare: a Open Food Facts arrivano solo il testo cercato o il codice del prodotto; a Groq, per la stima, solo la descrizione del pasto (nessun dato del profilo). I pasti restano nel database dell'app.
+- Piano di allenamento con l'AI: a Groq arrivano età, sesso, obiettivo, esperienza, giorni di allenamento e un riassunto degli esercizi recenti con i carichi migliori; nessun dato identificativo.
 - Consigli e risposte della chat non sostituiscono un medico e le risposte AI possono contenere errori; l'interfaccia lo dice esplicitamente.
 
 ## Test
@@ -164,7 +181,7 @@ Playwright esegue nel browser vero, su desktop e su telefono (Pixel 7), il perco
 Piano per completare l'app (monitoraggio di allenamento e alimentazione sui dati reali):
 - ~~Fase 1: obiettivi giornalieri personalizzati~~ (fatta).
 - ~~Fase 2: diario alimentare, con ricerca alimenti su Open Food Facts e stima dei valori nutrizionali con l'AI da una descrizione libera~~ (fatta).
-- Fase 3: diario allenamenti dettagliato (esercizi, serie, ripetizioni, carichi) con piano settimanale generato dal coach.
+- ~~Fase 3: diario allenamenti dettagliato (esercizi, serie, ripetizioni, carichi) con piano settimanale generato dal coach~~ (fatta).
 - Fase 4: coach e chat che usano anche alimentazione e allenamenti; correzione del fabbisogno sul dato reale osservato.
 - Fase 5: dashboard unificata "Oggi" e "Settimana".
 

@@ -5,14 +5,16 @@ import { AuthPanel } from './AuthPanel';
 import { ProfilePanel } from './ProfilePanel';
 import { Dashboard } from './Dashboard';
 import { NutritionPage } from './NutritionPage';
+import { TrainingPage } from './TrainingPage';
 import { clearSession, loadSession, saveSession, type Session } from './auth';
 import './style.css';
 
-type View = 'progress' | 'nutrition';
+type View = 'progress' | 'nutrition' | 'training';
 const VIEW_KEY = 'formaai.view';
 const VIEWS: { value: View; label: string; icon: React.ReactNode }[] = [
   { value: 'progress', label: 'Progressi', icon: <ChartNoAxesCombined size={17} aria-hidden="true" /> },
   { value: 'nutrition', label: 'Alimentazione', icon: <Utensils size={17} aria-hidden="true" /> },
+  { value: 'training', label: 'Allenamenti', icon: <Dumbbell size={17} aria-hidden="true" /> },
 ];
 
 function App() {
@@ -41,7 +43,8 @@ function App() {
 
   const [view, setView] = useState<View>(() => {
     try {
-      return sessionStorage.getItem(VIEW_KEY) === 'nutrition' ? 'nutrition' : 'progress';
+      const saved = sessionStorage.getItem(VIEW_KEY);
+      return VIEWS.some(v => v.value === saved) ? (saved as View) : 'progress';
     } catch {
       return 'progress';
     }
@@ -107,10 +110,14 @@ function App() {
             >
               {profilePanel(session)}
             </Dashboard>
-          ) : (
+          ) : view === 'nutrition' ? (
             <NutritionPage session={session} onUnauthorized={handleUnauthorized} dataVersion={dataVersion}>
               {profilePanel(session)}
             </NutritionPage>
+          ) : (
+            <TrainingPage session={session} onUnauthorized={handleUnauthorized} dataVersion={dataVersion}>
+              {profilePanel(session)}
+            </TrainingPage>
           )}
         </>
       ) : (

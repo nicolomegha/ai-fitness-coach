@@ -9,13 +9,17 @@ type Props = {
   from: number;
   to: number;
   unit: string;
+  /** Inizio della descrizione per i lettori di schermo. */
+  label?: string;
+  /** Nome dei punti al plurale ("misurazioni", "sessioni"). */
+  countNoun?: string;
 };
 
 const HEIGHT = 220;
 const PAD = { top: 18, right: 18, bottom: 28, left: 40 };
 
 /** Grafico a linea di una sola serie, con crosshair, tooltip e navigazione da tastiera. */
-export function WeightChart({ points, from, to, unit }: Props) {
+export function WeightChart({ points, from, to, unit, label = 'Andamento del peso', countNoun = 'misurazioni' }: Props) {
   const wrapRef = useRef<HTMLDivElement>(null);
   const [width, setWidth] = useState(600);
   const [active, setActive] = useState<number | null>(null);
@@ -69,7 +73,7 @@ export function WeightChart({ points, from, to, unit }: Props) {
     }
   }
 
-  const summary = `Andamento del peso: da ${formatValue(points[0].value)} a ${formatValue(last.value)} ${unit}, ${points.length} misurazioni. Usa le frecce per leggere i singoli valori.`;
+  const summary = `${label}: da ${formatValue(points[0].value)} a ${formatValue(last.value)} ${unit}, ${points.length} ${countNoun}. Usa le frecce per leggere i singoli valori.`;
 
   return (
     <div

@@ -66,12 +66,17 @@ public class GroqChatModel implements ChatModel {
 
     @Override
     public String replyJson(String system, String user) {
+        return replyJson(system, user, MAX_JSON_COMPLETION_TOKENS);
+    }
+
+    @Override
+    public String replyJson(String system, String user, int maxCompletionTokens) {
         return complete(new HashMap<>(Map.of(
             "model", model,
             "messages", List.of(
                 Map.of("role", "system", "content", system),
                 Map.of("role", "user", "content", user)),
-            "max_completion_tokens", MAX_JSON_COMPLETION_TOKENS,
+            "max_completion_tokens", maxCompletionTokens,
             "reasoning_effort", "low",
             "include_reasoning", false,
             // Modalità JSON: il modello risponde con un oggetto JSON valido.

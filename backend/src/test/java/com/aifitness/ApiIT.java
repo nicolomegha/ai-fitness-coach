@@ -73,12 +73,13 @@ class ApiIT {
     void migrationsProduceExpectedSchema() {
         List<String> versions = jdbc.queryForList(
             "select version from flyway_schema_history where success order by installed_rank", String.class);
-        assertEquals(List.of("1", "2", "3", "4", "5", "6", "7"), versions);
+        assertEquals(List.of("1", "2", "3", "4", "5", "6", "7", "8"), versions);
 
         List<String> tables = jdbc.queryForList(
             "select table_name from information_schema.tables where table_schema = 'public' "
                 + "and table_name <> 'flyway_schema_history' order by table_name", String.class);
-        assertEquals(List.of("body_measurements", "coach_advice", "fitness_profiles", "food_entries", "users"), tables);
+        assertEquals(List.of("body_measurements", "coach_advice", "fitness_profiles", "food_entries", "training_plans",
+            "users", "workout_sets", "workouts"), tables);
     }
 
     // ---------------------------------------------------------------- auth
@@ -239,6 +240,109 @@ class ApiIT {
             Map.of("description", "pasta al pomodoro"), token);
         assertEquals(503, estimate.getStatusCode().value());
         assertEquals("AI_NOT_CONFIGURED", body(estimate).get("error").asText());
+    }
+
+    // ---------------------------------------------------------------- allenamenti
+
+    private static Map<String, Object> set(String key, String name, Integer reps, Double kg) {
+        Map<String, Object> s = new java.util.HashMap<>();
+        if (key != null) s.put("exerciseKey", key);
+        s.put("exerciseName", name);
+        if (reps != null) s.put("reps", reps);
+        if (kg != null) s.put("weightKg", kg);
+        return s;
+    }
+
+    private static Map<String, Object> workout(String date, String title, List<Map<String, Object>> sets) {
+        Map<String, Object> w = new java.util.HashMap<>();
+        w.put("performedOn", date);
+        w.put("title", title);
+        w.put("durationMin", 50);
+        w.put("sets", sets);
+        return w;
+    }
+
+    @Test
+    void workoutsProgressAndIsolation() throws Exception {
+        String token = newUserToken();
+        LocalDate today = LocalDate.now(java.time.ZoneId.of("Europe/Rome"));
+
+        ResponseEntity<String> first = call(HttpMethod.POST, "/api/v1/training/workouts", workout(today.minusDays(7).toString(), "Gambe",
+            List.of(set("squat", "x", 8, 60.0), set("squat", "x", 8, 60.0), set(null, "Affondi", 12, null))), token);
+        assertEquals(201, first.getStatusCode().value());
+        JsonNode created = body(first);
+        // Nome dal catalogo; un nome scritto a mano uguale a un esercizio viene collegato al catalogo.
+        assertEquals("Squat con bilanciere", created.get("exercises").get(0).get("exerciseName").asText());
+        assertEquals("lunge", created.get("exercises").get(1).get("exerciseKey").asText());
+        assertEquals(960.0, created.get("volumeKg").asDouble(), 0.001);
+
+        call(HttpMethod.POST, "/api/v1/training/workouts", workout(today.toString(), "Gambe 2",
+            List.of(set("squat", "Squat", 5, 70.0), set(null, "Saltelli sul posto", 30, null))), token);
+
+        // Esercizio sconosciuto e data futura.
+        assertEquals(404, call(HttpMethod.POST, "/api/v1/training/workouts", workout(today.toString(), "X",
+            List.of(set("inesistente", "X", 5, null))), token).getStatusCode().value());
+        assertEquals(400, call(HttpMethod.POST, "/api/v1/training/workouts", workout(today.plusDays(3).toString(), "X",
+            List.of(set("squat", "X", 5, 50.0))), token).getStatusCode().value());
+
+        JsonNode list = body(call(HttpMethod.GET, "/api/v1/training/workouts", null, token));
+        assertEquals(2, list.size());
+        assertEquals("Gambe 2", list.get(0).get("title").asText());
+
+        JsonNode used = body(call(HttpMethod.GET, "/api/v1/training/exercises/used", null, token));
+        java.util.Set<String> usedIds = new java.util.HashSet<>();
+        used.forEach(u -> usedIds.add(u.get("id").asText()));
+        assertEquals(java.util.Set.of("squat", "lunge", "custom:saltelli sul posto"), usedIds);
+        assertEquals("lunge", used.get(used.size() - 1).get("id").asText()); // usato per ultimo una settimana fa
+
+        JsonNode progress = body(call(HttpMethod.GET, "/api/v1/training/progress?exercise=squat", null, token));
+        assertEquals(2, progress.get("points").size());
+        assertEquals(76.0, progress.get("points").get(0).get("estimatedOneRepMaxKg").asDouble(), 0.001); // 60 × (1 + 8/30)
+        assertEquals(81.7, progress.get("points").get(1).get("estimatedOneRepMaxKg").asDouble(), 0.001); // 70 × (1 + 5/30)
+        assertEquals(404, call(HttpMethod.GET, "/api/v1/training/progress?exercise=deadlift", null, token).getStatusCode().value());
+
+        JsonNode summary = body(call(HttpMethod.GET, "/api/v1/training/summary?weeks=4", null, token));
+        assertEquals(4, summary.get("weeks").size());
+        assertEquals(1, summary.get("weeks").get(3).get("sessions").asInt());
+
+        // Un altro utente non vede né cancella gli allenamenti.
+        String other = newUserToken();
+        assertEquals(0, body(call(HttpMethod.GET, "/api/v1/training/workouts", null, other)).size());
+        String id = created.get("id").asText();
+        assertEquals(404, call(HttpMethod.DELETE, "/api/v1/training/workouts/" + id, null, other).getStatusCode().value());
+        assertEquals(204, call(HttpMethod.DELETE, "/api/v1/training/workouts/" + id, null, token).getStatusCode().value());
+        assertEquals(1, body(call(HttpMethod.GET, "/api/v1/training/workouts", null, token)).size());
+    }
+
+    @Test
+    void ruleBasedPlanWithoutGroqKeyAndWeeklyCompletion() throws Exception {
+        String token = newUserToken();
+        assertEquals(409, call(HttpMethod.POST, "/api/v1/training/plan", null, token).getStatusCode().value());
+        JsonNode empty = body(call(HttpMethod.GET, "/api/v1/training/plan", null, token));
+        assertTrue(empty.get("plan").isNull());
+
+        putProfile(token, "80.00", "1995-05-10"); // 3 allenamenti a settimana
+        ResponseEntity<String> generated = call(HttpMethod.POST, "/api/v1/training/plan", null, token);
+        assertEquals(201, generated.getStatusCode().value());
+        JsonNode state = body(generated);
+        assertEquals("RULES", state.get("plan").get("source").asText());
+        assertEquals(3, state.get("plan").get("content").get("sessions").size());
+        assertEquals(3, state.get("targetPerWeek").asInt());
+        String planId = state.get("plan").get("id").asText();
+
+        // Allenamento collegato alla sessione 2 del piano: risulta svolta questa settimana.
+        Map<String, Object> w = workout(LocalDate.now(java.time.ZoneId.of("Europe/Rome")).toString(), "Full body B",
+            List.of(set("deadlift", "Stacco", 5, 100.0)));
+        w.put("planId", planId);
+        w.put("planDay", 2);
+        assertEquals(201, call(HttpMethod.POST, "/api/v1/training/workouts", w, token).getStatusCode().value());
+        JsonNode after = body(call(HttpMethod.GET, "/api/v1/training/plan", null, token));
+        assertEquals(1, after.get("sessionsThisWeek").asInt());
+        assertEquals(2, after.get("completedPlanDays").get(0).asInt());
+
+        // Il piano di un altro utente non si può usare.
+        String other = newUserToken();
+        assertEquals(400, call(HttpMethod.POST, "/api/v1/training/workouts", w, other).getStatusCode().value());
     }
 
     // ---------------------------------------------------------------- peso unico

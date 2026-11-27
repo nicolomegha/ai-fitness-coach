@@ -169,6 +169,61 @@ test('diario alimentare: aggiunge un alimento di base, confronta con gli obietti
   await expect(page.getByRole('heading', { name: 'Alimentazione' })).toBeVisible();
 });
 
+test('allenamenti: registra una sessione, la vede nella settimana, nello storico e nei progressi', async ({ page }) => {
+  const { email, password } = newUser();
+  await page.goto('/');
+  await register(page, email, password);
+  await login(page, password);
+
+  const onboarding = page.locator('form.profile-form');
+  await onboarding.getByLabel('Altezza (cm)').fill('178');
+  await onboarding.getByLabel('Peso (kg)').fill('75');
+  await onboarding.getByLabel('Data di nascita').fill('1992-03-03');
+  await onboarding.getByText('Uomo', { exact: true }).click();
+  await onboarding.getByText('Attiva', { exact: true }).click();
+  await onboarding.getByText('Aumentare massa', { exact: true }).click();
+  await onboarding.getByText('Intermedio', { exact: true }).click();
+  await onboarding.locator('.choices.days').getByText('4', { exact: true }).click();
+  await onboarding.getByRole('button', { name: /Salva profilo/ }).click();
+  await expect(page.getByRole('heading', { name: 'Tutto pronto.' })).toBeVisible();
+
+  await page.getByRole('navigation', { name: 'Sezioni' }).getByRole('button', { name: 'Allenamenti' }).click();
+  const week = page.getByRole('region', { name: 'Questa settimana' });
+  await expect(week).toContainText('/ 4');
+  await expect(week).toContainText('ne mancano 4');
+
+  // Il piano non viene generato qui: con una chiave Groq consumerebbe la quota.
+  await page.getByRole('button', { name: /Registra allenamento/ }).click();
+  const form = page.locator('form.workout-form');
+  await form.getByLabel('Nome').fill('Gambe');
+  await form.getByLabel('Durata (min, facoltativa)').fill('45');
+  await form.getByLabel('Aggiungi esercizio').fill('squat con');
+  await form.getByRole('button', { name: /Squat con bilanciere/ }).click();
+  await form.getByLabel('Ripetizioni serie 1 di Squat con bilanciere').fill('8');
+  await form.getByLabel('Kg serie 1 di Squat con bilanciere').fill('60');
+  await form.getByRole('button', { name: 'Aggiungi serie' }).click();
+  await form.getByLabel('Aggiungi esercizio').fill('Saltelli');
+  await form.getByRole('button', { name: /Aggiungi «Saltelli»/ }).click();
+  await form.getByLabel('Ripetizioni serie 1 di Saltelli').fill('30');
+  await form.getByRole('button', { name: /Salva allenamento/ }).click();
+
+  await expect(page.getByRole('status').filter({ hasText: 'Allenamento salvato.' })).toBeVisible();
+  await expect(week).toContainText('ne mancano 3');
+  const history = page.getByRole('region', { name: 'Storico' });
+  await expect(history).toContainText('Gambe');
+  await expect(history).toContainText('3 serie');
+  await expect(history).toContainText('960 kg sollevati'); // 2 × 8 × 60
+  await history.getByText('Gambe').click();
+  await expect(history).toContainText('8 × 60 kg, 8 × 60 kg');
+  await expect(page.getByLabel('Esercizio')).toContainText('Squat con bilanciere');
+  await expectNoHorizontalOverflow(page);
+
+  await history.getByRole('button', { name: 'Elimina Gambe' }).click();
+  await history.getByRole('button', { name: 'Conferma: elimina Gambe' }).click();
+  await expect(history).toContainText('Nessun allenamento registrato');
+  await expect(week).toContainText('ne mancano 4');
+});
+
 async function expectNoHorizontalOverflow(page: Page) {
   const overflow = await page.evaluate(() => {
     const width = document.documentElement.clientWidth;

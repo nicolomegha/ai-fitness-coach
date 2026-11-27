@@ -1,0 +1,58 @@
+# Catalogo esercizi. tipo: STRENGTH (ripetizioni e carico), BODYWEIGHT (ripetizioni, carico facoltativo),
+# CARDIO (tempo e/o distanza). La chiave non va mai cambiata: è salvata negli allenamenti.
+# chiave;nome;gruppo;tipo
+squat;Squat con bilanciere;Gambe;STRENGTH
+goblet-squat;Goblet squat;Gambe;STRENGTH
+leg-press;Leg press;Gambe;STRENGTH
+lunge;Affondi;Gambe;BODYWEIGHT
+bulgarian-split-squat;Bulgarian split squat;Gambe;STRENGTH
+leg-extension;Leg extension;Gambe;STRENGTH
+leg-curl;Leg curl;Gambe;STRENGTH
+romanian-deadlift;Stacco rumeno;Gambe;STRENGTH
+deadlift;Stacco da terra;Schiena;STRENGTH
+hip-thrust;Hip thrust;Glutei;STRENGTH
+glute-bridge;Ponte glutei;Glutei;BODYWEIGHT
+calf-raise;Calf raise;Gambe;STRENGTH
+bodyweight-squat;Squat a corpo libero;Gambe;BODYWEIGHT
+bench-press;Panca piana con bilanciere;Petto;STRENGTH
+dumbbell-bench-press;Panca piana con manubri;Petto;STRENGTH
+incline-dumbbell-press;Panca inclinata con manubri;Petto;STRENGTH
+chest-fly;Croci ai cavi;Petto;STRENGTH
+chest-press;Chest press;Petto;STRENGTH
+push-up;Piegamenti;Petto;BODYWEIGHT
+dips;Dip alle parallele;Petto;BODYWEIGHT
+pull-up;Trazioni alla sbarra;Schiena;BODYWEIGHT
+lat-pulldown;Lat machine;Schiena;STRENGTH
+barbell-row;Rematore con bilanciere;Schiena;STRENGTH
+dumbbell-row;Rematore con manubrio;Schiena;STRENGTH
+seated-cable-row;Pulley basso;Schiena;STRENGTH
+inverted-row;Rematore inverso;Schiena;BODYWEIGHT
+face-pull;Face pull;Spalle;STRENGTH
+overhead-press;Military press;Spalle;STRENGTH
+dumbbell-shoulder-press;Lento avanti con manubri;Spalle;STRENGTH
+lateral-raise;Alzate laterali;Spalle;STRENGTH
+rear-delt-fly;Alzate posteriori;Spalle;STRENGTH
+biceps-curl;Curl con manubri;Braccia;STRENGTH
+barbell-curl;Curl con bilanciere;Braccia;STRENGTH
+hammer-curl;Hammer curl;Braccia;STRENGTH
+triceps-pushdown;Push down ai cavi;Braccia;STRENGTH
+skull-crusher;French press;Braccia;STRENGTH
+overhead-triceps-extension;Estensioni tricipiti sopra la testa;Braccia;STRENGTH
+plank;Plank;Core;CARDIO
+side-plank;Plank laterale;Core;CARDIO
+crunch;Crunch;Core;BODYWEIGHT
+hanging-leg-raise;Leg raise alla sbarra;Core;BODYWEIGHT
+russian-twist;Russian twist;Core;BODYWEIGHT
+dead-bug;Dead bug;Core;BODYWEIGHT
+mountain-climber;Mountain climber;Core;BODYWEIGHT
+burpee;Burpee;Cardio;BODYWEIGHT
+kettlebell-swing;Kettlebell swing;Glutei;STRENGTH
+running;Corsa;Cardio;CARDIO
+treadmill;Tapis roulant;Cardio;CARDIO
+walking;Camminata veloce;Cardio;CARDIO
+cycling;Bici / cyclette;Cardio;CARDIO
+rowing-machine;Vogatore;Cardio;CARDIO
+elliptical;Ellittica;Cardio;CARDIO
+swimming;Nuoto;Cardio;CARDIO
+jump-rope;Salto della corda;Cardio;CARDIO
+stair-climber;Stair climber;Cardio;CARDIO

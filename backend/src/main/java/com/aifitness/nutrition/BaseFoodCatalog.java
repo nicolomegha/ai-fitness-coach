@@ -73,7 +73,7 @@ public class BaseFoodCatalog {
     }
 
     /** Minuscole, senza accenti né punteggiatura, parole di almeno 2 lettere (salta "d'", "e"...). */
-    static List<String> words(String text) {
+    public static List<String> words(String text) {
         String plain = Normalizer.normalize(text, Normalizer.Form.NFD)
             .replaceAll("\\p{M}", "")
             .toLowerCase(Locale.ITALIAN)
