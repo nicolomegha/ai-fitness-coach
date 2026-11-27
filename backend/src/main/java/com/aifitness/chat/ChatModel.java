@@ -12,6 +12,13 @@ public interface ChatModel {
      */
     String reply(String system, List<ChatMessage> messages);
 
+    /**
+     * Richiesta singola con risposta in formato JSON (modalità JSON del fornitore).
+     *
+     * @return il testo JSON restituito dal modello, da validare
+     */
+    String replyJson(String system, String user);
+
     /** Manca la chiave API: la chat non è attiva su questo server. */
     class NotConfiguredException extends RuntimeException {
         public NotConfiguredException() {

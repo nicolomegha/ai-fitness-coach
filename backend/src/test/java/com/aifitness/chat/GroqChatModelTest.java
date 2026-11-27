@@ -111,4 +111,20 @@ class GroqChatModelTest {
             () -> model("gsk_test").reply("s", List.of(new ChatMessage("user", "ciao"))));
         assertTrue(e.getMessage().contains("length"));
     }
+
+    @Test
+    void jsonRequestUsesJsonModeAndSingleUserMessage() throws Exception {
+        responseBody = """
+            {"choices":[{"message":{"role":"assistant","content":"{\\"items\\":[]}"},"finish_reason":"stop"}]}
+            """;
+
+        String raw = model("gsk_test").replyJson("Stima il pasto.", "una mela");
+
+        assertEquals("{\"items\":[]}", raw);
+        JsonNode body = new ObjectMapper().readTree(lastBody.get());
+        assertEquals("json_object", body.get("response_format").get("type").asText());
+        assertEquals(GroqChatModel.MAX_JSON_COMPLETION_TOKENS, body.get("max_completion_tokens").asInt());
+        assertEquals(2, body.get("messages").size());
+        assertEquals("una mela", body.get("messages").get(1).get("content").asText());
+    }
 }

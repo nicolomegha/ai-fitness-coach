@@ -20,11 +20,26 @@ Monorepo iniziale per web app fitness. Non è pronto per produzione.
 | `GET` | `/api/v1/coach/advice/latest` | Sì (Bearer) | Ultimo consiglio del coach: `200`, oppure `404` se non ne è mai stato generato uno. |
 | `POST` | `/api/v1/coach/advice` | Sì (Bearer) | Genera un nuovo consiglio con il coach a regole (vedi "Coach"): `201`; `409 PROFILE_REQUIRED`. |
 | `POST` | `/api/v1/coach/chat` | Sì (Bearer) | Chat con il coach su Groq. Body `{messages:[{role:"user"|"assistant", content}]}` (max 40 messaggi da 2.000 caratteri, l'ultimo dell'utente; il server non salva la conversazione). `200` con `{reply, remainingToday}`; `409 PROFILE_REQUIRED`; `429 CHAT_DAILY_LIMIT` o `CHAT_RATE_LIMITED` con `Retry-After`; `503 CHAT_NOT_CONFIGURED` senza chiave Groq; `502 CHAT_UNAVAILABLE`. |
+| `GET` | `/api/v1/nutrition/day?date=yyyy-mm-dd` | Sì (Bearer) | Pasti di un giorno (default oggi, fuso di Roma) con `totals` e `targets` (obiettivi; `null` se il profilo manca o è incompleto). |
+| `GET` | `/api/v1/nutrition/history?days=7` | Sì (Bearer) | Totali dei giorni con almeno un pasto negli ultimi `days` (7–90) e media sui giorni registrati. |
+| `POST` | `/api/v1/nutrition/entries` | Sì (Bearer) | Aggiunge un alimento `{eatenOn, meal (BREAKFAST/LUNCH/DINNER/SNACK), name, brand?, grams?, kcal, proteinG, carbsG, fatG, fiberG?, source (BASE/OFF/AI/MANUAL), sourceRef?}` con i valori **della porzione** (un decimale). `201`; `400` se non valido, `400 FUTURE_DATE` oltre domani. |
+| `DELETE` | `/api/v1/nutrition/entries/{id}` | Sì (Bearer) | `204`; `404` se non esiste o è di un altro utente. |
+| `GET` | `/api/v1/nutrition/foods/search?q=` | Sì (Bearer) | `q` di 2–60 caratteri. `{base, recent, products, productsUnavailable}`: alimenti di base interni (valori per 100 g), già usati dall'utente e, da 3 caratteri, prodotti di Open Food Facts senza valori (`needsDetails`). Se Open Food Facts non risponde, `productsUnavailable: true` e il resto funziona. |
+| `GET` | `/api/v1/nutrition/foods/products/{codice}` | Sì (Bearer) | Valori per 100 g di un prodotto Open Food Facts. `404` se non esiste o non ha le calorie; `502 FOODS_UNAVAILABLE`. |
+| `GET` | `/api/v1/nutrition/foods/recent` | Sì (Bearer) | Alimenti già registrati (senza doppioni), con i valori per 100 g ricavati dalla porzione. |
+| `POST` | `/api/v1/nutrition/estimate` | Sì (Bearer) | Stima con l'AI `{description}` (3–500 caratteri): `{items:[{name, grams, kcal, proteinG, carbsG, fatG, fiberG}], remainingToday}`. Non salva nulla. `503 AI_NOT_CONFIGURED`, `429 ESTIMATE_DAILY_LIMIT` / `AI_RATE_LIMITED` con `Retry-After`, `502 AI_UNAVAILABLE`. |
 | `GET` | `/actuator/health` | No | Health check. |
 
 Tutti gli altri path sono negati (`denyAll`); `/error` è aperto solo perché Spring possa restituire il codice d'errore corretto (es. `400`) invece di `403`, senza esporre dettagli. Il token JWT è firmato HS256, scade dopo 60 minuti e ha issuer `ai-fitness-coach`; non esistono refresh token né logout lato server.
 
-Schema Flyway: `V1__initial_schema.sql` (users e prime tabelle), `V2__create_fitness_profiles.sql` (fitness_profiles), `V3__cleanup_schema.sql` (rimuove le tabelle di V1 mai usate — user_profiles, user_goals, training_preferences — e rende obbligatori i campi del profilo), `V4__weight_from_measurements.sql` (crea la prima misurazione per i profili che non ne hanno e allinea il peso dei profili), `V5__create_coach_advice.sql` (consigli del coach), `V6__profile_sex_activity.sql` (sesso e attività quotidiana nel profilo, per il fabbisogno calorico). Tabelle attuali: `users`, `fitness_profiles`, `body_measurements` (misurazioni corporee) e `coach_advice`.
+Schema Flyway: `V1__initial_schema.sql` (users e prime tabelle), `V2__create_fitness_profiles.sql` (fitness_profiles), `V3__cleanup_schema.sql` (rimuove le tabelle di V1 mai usate — user_profiles, user_goals, training_preferences — e rende obbligatori i campi del profilo), `V4__weight_from_measurements.sql` (crea la prima misurazione per i profili che non ne hanno e allinea il peso dei profili), `V5__create_coach_advice.sql` (consigli del coach), `V6__profile_sex_activity.sql` (sesso e attività quotidiana nel profilo, per il fabbisogno calorico), `V7__create_food_entries.sql` (diario alimentare). Tabelle attuali: `users`, `fitness_profiles`, `body_measurements` (misurazioni corporee), `coach_advice` e `food_entries`.
+
+**Diario alimentare — sezione "Alimentazione":** quattro pasti al giorno, totali confrontati con gli obiettivi, ultimi 7 giorni. Si aggiunge cibo in tre modi:
+- *Cerca*: alimenti di base interni (circa 100, valori medi per 100 g in `backend/src/main/resources/nutrition/base-foods.csv`), alimenti già usati e prodotti confezionati di [Open Food Facts](https://world.openfoodfacts.org) (dati aperti ODbL; ricerca su search.openfoodfacts.org, valori dall'API v2 del prodotto, risultati in cache per un'ora). Si sceglie la quantità e l'app calcola i valori della porzione.
+- *Descrivi con AI*: "pasta al pomodoro e una mela" → Groq stima porzioni e valori in formato JSON; il backend scarta valori assurdi e ricalcola le calorie se non tornano con i macronutrienti; l'utente corregge prima di salvare. Limite di 20 stime per utente al giorno, separato dalla chat.
+- *Manuale*: nome, calorie e macronutrienti.
+
+Ogni riga salva i valori della porzione mangiata, così i totali restano corretti anche se la fonte cambia.
 
 **Obiettivi — scheda "Obiettivi giornalieri":** calcolati dal backend (`TargetCalculator`) e mai salvati, quindi seguono sempre l'ultimo peso registrato. Metabolismo basale con la formula Mifflin-St Jeor; fattore di attività = attività quotidiana (1,20 / 1,30 / 1,45 / 1,60) + 0,05 per ogni allenamento settimanale; fabbisogno = metabolismo × fattore. Obiettivo: dimagrimento −20% (al massimo −750 kcal, nessun deficit se il BMI è sotto 18,5), aumento massa +10% (al massimo +300 kcal), mantenimento 0. Soglia minima 1.200 kcal (donna) / 1.500 kcal (uomo). Proteine 2,0 / 1,6 / 1,8 g per kg (dimagrimento / mantenimento / massa), calcolate su un peso di riferimento limitato a BMI 27; grassi al 25% delle calorie (minimo 0,6 g/kg); carboidrati il resto; fibre 14 g ogni 1.000 kcal; acqua 35 ml/kg. Sono stime di partenza: con il diario alimentare potranno essere corrette sul fabbisogno reale osservato.
 
@@ -62,6 +77,8 @@ cp .env.example .env
 | `GROQ_API_KEY` | backend (`app.chat.groq-api-key`) | Facoltativa: attiva la chat con il coach. Si crea gratis su console.groq.com (piano gratuito senza carta di credito, con limiti). |
 | `GROQ_MODEL` | backend | Facoltativa. Default `openai/gpt-oss-120b`. |
 | `CHAT_DAILY_LIMIT_PER_USER` | backend | Facoltativa. Messaggi di chat per utente al giorno (default `30`). |
+| `ESTIMATE_DAILY_LIMIT_PER_USER` | backend | Facoltativa. Stime dei pasti con l'AI per utente al giorno (default `20`). |
+| `OFF_USER_AGENT` | backend | Facoltativa. User-Agent per Open Food Facts (default `FormaAI/0.1`); in produzione aggiungi un contatto, come chiede il servizio. `OFF_SEARCH_URL` e `OFF_PRODUCT_URL` cambiano gli indirizzi (es. nei test). |
 
 Docker Compose legge `.env` automaticamente. **Il backend no:** `application.yml` non importa il file `.env`, quindi con `mvn spring-boot:run` le variabili vanno impostate nella shell prima dell'avvio. Esempio PowerShell (stessi valori del tuo `.env`):
 ```powershell
@@ -117,6 +134,7 @@ curl -s "http://localhost:8080/api/v1/measurements/trend?days=30" -H "Authorizat
 - CSRF è disabilitato perché l'API usa solo token Bearer; andrà rivisto se si passerà a cookie.
 - Il database contiene dati personali: non usare dati sanitari reali durante lo sviluppo iniziale.
 - Il coach a regole non invia dati all'esterno. La chat invia a Groq (server negli Stati Uniti) i messaggi dell'utente, il profilo e le misurazioni, senza dati identificativi. Secondo la documentazione di Groq gli input non vengono conservati di default, salvo log temporanei fino a 30 giorni per errori o abusi; nelle impostazioni Data Controls si può attivare la Zero Data Retention. Prima di attivare la chat con utenti reali servono informativa privacy e consenso per i dati relativi alla salute.
+- Diario alimentare: a Open Food Facts arrivano solo il testo cercato o il codice del prodotto; a Groq, per la stima, solo la descrizione del pasto (nessun dato del profilo). I pasti restano nel database dell'app.
 - Consigli e risposte della chat non sostituiscono un medico e le risposte AI possono contenere errori; l'interfaccia lo dice esplicitamente.
 
 ## Test
@@ -145,7 +163,7 @@ Playwright esegue nel browser vero, su desktop e su telefono (Pixel 7), il perco
 ## Prossimi incrementi
 Piano per completare l'app (monitoraggio di allenamento e alimentazione sui dati reali):
 - ~~Fase 1: obiettivi giornalieri personalizzati~~ (fatta).
-- Fase 2: diario alimentare, con ricerca alimenti su Open Food Facts e stima dei valori nutrizionali con l'AI da una descrizione libera.
+- ~~Fase 2: diario alimentare, con ricerca alimenti su Open Food Facts e stima dei valori nutrizionali con l'AI da una descrizione libera~~ (fatta).
 - Fase 3: diario allenamenti dettagliato (esercizi, serie, ripetizioni, carichi) con piano settimanale generato dal coach.
 - Fase 4: coach e chat che usano anche alimentazione e allenamenti; correzione del fabbisogno sul dato reale osservato.
 - Fase 5: dashboard unificata "Oggi" e "Settimana".

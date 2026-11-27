@@ -116,6 +116,59 @@ test('nessuno scorrimento orizzontale della pagina, anche con un\'email lunga', 
   await expectNoHorizontalOverflow(page);
 });
 
+test('diario alimentare: aggiunge un alimento di base, confronta con gli obiettivi ed elimina', async ({ page }) => {
+  const { email, password } = newUser();
+  await page.goto('/');
+  await register(page, email, password);
+  await login(page, password);
+
+  // Profilo completo: servono gli obiettivi per il confronto.
+  const onboarding = page.locator('form.profile-form');
+  await onboarding.getByLabel('Altezza (cm)').fill('170');
+  await onboarding.getByLabel('Peso (kg)').fill('65');
+  await onboarding.getByLabel('Data di nascita').fill('1990-01-01');
+  await onboarding.getByText('Donna', { exact: true }).click();
+  await onboarding.getByText('Leggera', { exact: true }).click();
+  await onboarding.getByText('Mantenermi', { exact: true }).click();
+  await onboarding.getByText('Principiante', { exact: true }).click();
+  await onboarding.locator('.choices.days').getByText('2', { exact: true }).click();
+  await onboarding.getByRole('button', { name: /Salva profilo/ }).click();
+  await expect(page.getByRole('heading', { name: 'Tutto pronto.' })).toBeVisible();
+
+  await page.getByRole('navigation', { name: 'Sezioni' }).getByRole('button', { name: 'Alimentazione' }).click();
+  await expect(page.getByRole('heading', { name: 'Alimentazione' })).toBeVisible();
+  await expect(page.locator('.day-progress')).toContainText('obiettivo');
+
+  // Ricerca negli alimenti di base (nessun servizio esterno necessario) e porzione proposta.
+  const lunch = page.getByRole('region', { name: 'Pranzo' });
+  await lunch.getByRole('button', { name: 'Aggiungi a pranzo' }).click();
+  await lunch.getByLabel('Cerca un alimento').fill('petto di pollo');
+  // Solo fra gli alimenti di base: i prodotti di Open Food Facts (se raggiungibile) hanno nomi simili.
+  const base = lunch.locator('section').filter({ has: page.getByRole('heading', { name: /Alimenti di base/ }) });
+  await base.getByRole('button', { name: /^Petto di pollo/ }).click();
+  await expect(lunch.getByLabel('Quantità (g)')).toHaveValue('150');
+  await lunch.getByLabel('Quantità (g)').fill('200');
+  await lunch.getByRole('button', { name: 'Aggiungi a Pranzo' }).click();
+
+  // 200 g di petto di pollo = 220 kcal e 46 g di proteine.
+  await expect(lunch.locator('.entry')).toContainText('Petto di pollo');
+  await expect(lunch.locator('.entry-kcal')).toHaveText('220 kcal');
+  await expect(page.locator('.day-progress .targets-kcal')).toHaveText('220');
+  await expect(page.locator('.macro-progress')).toContainText('46');
+  await expect(page.getByRole('region', { name: 'Ultimi 7 giorni' })).toContainText('220');
+  await expectNoHorizontalOverflow(page);
+
+  // Eliminazione in due passaggi.
+  await lunch.getByRole('button', { name: 'Elimina Petto di pollo' }).click();
+  await lunch.getByRole('button', { name: 'Conferma: elimina Petto di pollo' }).click();
+  await expect(lunch.locator('.entry')).toHaveCount(0);
+  await expect(page.locator('.day-progress .targets-kcal')).toHaveText('0');
+
+  // La sezione scelta resta dopo il ricaricamento.
+  await page.reload();
+  await expect(page.getByRole('heading', { name: 'Alimentazione' })).toBeVisible();
+});
+
 async function expectNoHorizontalOverflow(page: Page) {
   const overflow = await page.evaluate(() => {
     const width = document.documentElement.clientWidth;

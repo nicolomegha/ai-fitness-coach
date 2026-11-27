@@ -3,12 +3,8 @@ package com.aifitness.chat;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
-import java.time.LocalDate;
-import java.time.ZoneId;
 import java.util.List;
-import java.util.Map;
 import java.util.UUID;
-import java.util.concurrent.ConcurrentHashMap;
 
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
@@ -26,7 +22,6 @@ public class ChatService {
     /** Messaggi più recenti inviati al modello: limitano i token per richiesta (quota Groq: 8K token/minuto). */
     static final int HISTORY_LIMIT = 12;
     private static final Duration DATA_PERIOD = Duration.ofDays(90);
-    private static final ZoneId ZONE = ZoneId.of("Europe/Rome");
 
     static final String SYSTEM_PROMPT = """
         Sei il coach di FormaAI, un'app italiana per allenamento e misure corporee. Rispondi in italiano,
@@ -52,12 +47,8 @@ public class ChatService {
     private final FitnessProfileRepository profiles;
     private final BodyMeasurementRepository measurements;
     private final Clock clock;
-    private final int dailyLimit;
-
-    /** Messaggi inviati oggi per utente (in memoria: si azzera al riavvio del server). */
-    private final Map<UUID, DailyCount> usage = new ConcurrentHashMap<>();
-
-    private record DailyCount(LocalDate day, int count) {}
+    /** Messaggi inviati oggi per utente. */
+    private final DailyQuota quota;
 
     public ChatService(
             ChatModel model,
@@ -70,7 +61,7 @@ public class ChatService {
         this.profiles = profiles;
         this.measurements = measurements;
         this.clock = clock;
-        this.dailyLimit = dailyLimit;
+        this.quota = new DailyQuota(dailyLimit);
     }
 
     public ChatResponse reply(UUID userId, List<ChatMessage> conversation) {
@@ -81,8 +72,12 @@ public class ChatService {
             .orElseThrow(CoachService.ProfileRequiredException::new);
 
         Instant now = clock.instant();
-        LocalDate today = LocalDate.ofInstant(now, ZONE);
-        int used = reserve(userId, today, now);
+        int remaining;
+        try {
+            remaining = quota.reserve(userId, now);
+        } catch (DailyQuota.LimitReachedException e) {
+            throw new DailyLimitException(e.retryAfterSeconds());
+        }
 
         try {
             List<BodyMeasurement> recent = measurements
@@ -99,30 +94,11 @@ public class ChatService {
             }
 
             String reply = model.reply(system, history);
-            return new ChatResponse(reply, Math.max(0, dailyLimit - used));
+            return new ChatResponse(reply, remaining);
         } catch (RuntimeException e) {
-            release(userId, today); // un errore non consuma la quota dell'utente
+            quota.release(userId, now); // un errore non consuma la quota dell'utente
             throw e;
         }
-    }
-
-    /** Conta il messaggio; se il limite di oggi è raggiunto lancia {@link DailyLimitException}. */
-    private int reserve(UUID userId, LocalDate today, Instant now) {
-        DailyCount updated = usage.compute(userId, (id, current) -> {
-            int count = current == null || !current.day().equals(today) ? 0 : current.count();
-            return new DailyCount(today, count + 1);
-        });
-        if (updated.count() > dailyLimit) {
-            release(userId, today);
-            long secondsToMidnight = Duration.between(now, today.plusDays(1).atStartOfDay(ZONE).toInstant()).toSeconds();
-            throw new DailyLimitException(Math.max(1, secondsToMidnight));
-        }
-        return updated.count();
-    }
-
-    private void release(UUID userId, LocalDate today) {
-        usage.computeIfPresent(userId, (id, current) ->
-            current.day().equals(today) ? new DailyCount(today, Math.max(0, current.count() - 1)) : current);
     }
 
     public static class InvalidConversationException extends RuntimeException {

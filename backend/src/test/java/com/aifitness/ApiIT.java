@@ -50,6 +50,10 @@ class ApiIT {
         byte[] key = new byte[32];
         new SecureRandom().nextBytes(key);
         registry.add("app.jwt.secret", () -> Base64.getEncoder().encodeToString(key));
+        // Open Food Facts irraggiungibile: i test non fanno chiamate esterne e verificano il ripiego.
+        registry.add("app.food.search-url", () -> "http://127.0.0.1:9");
+        registry.add("app.food.product-url", () -> "http://127.0.0.1:9");
+        registry.add("app.chat.groq-api-key", () -> "");
     }
 
     private static final String PASSWORD = "UnaPasswordLunga123!";
@@ -69,12 +73,12 @@ class ApiIT {
     void migrationsProduceExpectedSchema() {
         List<String> versions = jdbc.queryForList(
             "select version from flyway_schema_history where success order by installed_rank", String.class);
-        assertEquals(List.of("1", "2", "3", "4", "5", "6"), versions);
+        assertEquals(List.of("1", "2", "3", "4", "5", "6", "7"), versions);
 
         List<String> tables = jdbc.queryForList(
             "select table_name from information_schema.tables where table_schema = 'public' "
                 + "and table_name <> 'flyway_schema_history' order by table_name", String.class);
-        assertEquals(List.of("body_measurements", "coach_advice", "fitness_profiles", "users"), tables);
+        assertEquals(List.of("body_measurements", "coach_advice", "fitness_profiles", "food_entries", "users"), tables);
     }
 
     // ---------------------------------------------------------------- auth
@@ -159,6 +163,82 @@ class ApiIT {
         assertEquals(409, incomplete.getStatusCode().value());
         assertEquals("PROFILE_INCOMPLETE", body(incomplete).get("error").asText());
         assertTrue(body(call(HttpMethod.GET, "/api/v1/fitness/profile", null, token)).get("sex").isNull());
+    }
+
+    // ---------------------------------------------------------------- diario alimentare
+
+    private static Map<String, Object> food(String date, String meal, String name, double grams, double kcal,
+                                            double protein, double carbs, double fat) {
+        return Map.of("eatenOn", date, "meal", meal, "name", name, "grams", grams, "kcal", kcal,
+            "proteinG", protein, "carbsG", carbs, "fatG", fat, "source", "BASE");
+    }
+
+    @Test
+    void foodDiaryTotalsHistoryAndIsolation() throws Exception {
+        String token = newUserToken();
+        String today = LocalDate.now(java.time.ZoneId.of("Europe/Rome")).toString();
+        String yesterday = LocalDate.now(java.time.ZoneId.of("Europe/Rome")).minusDays(1).toString();
+
+        ResponseEntity<String> pasta = call(HttpMethod.POST, "/api/v1/nutrition/entries",
+            food(today, "LUNCH", "Pasta di semola (cruda)", 80, 282.4, 10, 56.8, 1.2), token);
+        assertEquals(201, pasta.getStatusCode().value());
+        String pastaId = body(pasta).get("id").asText();
+        call(HttpMethod.POST, "/api/v1/nutrition/entries", food(today, "DINNER", "Petto di pollo", 150, 165, 34.5, 0, 1.8), token);
+        call(HttpMethod.POST, "/api/v1/nutrition/entries", food(yesterday, "BREAKFAST", "Banana", 120, 106.8, 1.3, 24, 0.4), token);
+
+        // Data nel futuro e pasto non valido.
+        String future = LocalDate.now().plusDays(5).toString();
+        assertEquals(400, call(HttpMethod.POST, "/api/v1/nutrition/entries",
+            food(future, "LUNCH", "Pasta", 80, 280, 10, 56, 1), token).getStatusCode().value());
+        assertEquals(400, call(HttpMethod.POST, "/api/v1/nutrition/entries",
+            food(today, "MERENDA", "Pasta", 80, 280, 10, 56, 1), token).getStatusCode().value());
+
+        // Totali del giorno; senza profilo gli obiettivi sono null.
+        JsonNode day = body(call(HttpMethod.GET, "/api/v1/nutrition/day?date=" + today, null, token));
+        assertEquals(2, day.get("entries").size());
+        assertEquals(447.4, day.get("totals").get("kcal").asDouble(), 0.001);
+        assertEquals(44.5, day.get("totals").get("proteinG").asDouble(), 0.001);
+        assertTrue(day.get("targets").isNull());
+
+        // Con il profilo arrivano anche gli obiettivi.
+        putProfile(token, "80.00", "1995-05-10");
+        assertTrue(body(call(HttpMethod.GET, "/api/v1/nutrition/day", null, token)).get("targets").get("calories").asInt() > 0);
+
+        // Storico: due giorni registrati, media sui soli giorni registrati.
+        JsonNode history = body(call(HttpMethod.GET, "/api/v1/nutrition/history?days=7", null, token));
+        assertEquals(2, history.get("days").size());
+        assertEquals(yesterday, history.get("days").get(0).get("date").asText());
+        assertEquals(277.1, history.get("averages").get("kcal").asDouble(), 0.001); // (447,4 + 106,8) / 2
+
+        // Alimenti già usati: valori per 100 g ricavati dalla porzione.
+        JsonNode recent = body(call(HttpMethod.GET, "/api/v1/nutrition/foods/recent", null, token));
+        assertEquals("Banana", recent.get(0).get("name").asText());
+        assertEquals(89.0, recent.get(0).get("per100g").get("kcal").asDouble(), 0.001);
+
+        // Un altro utente non vede e non può cancellare i pasti.
+        String other = newUserToken();
+        assertEquals(0, body(call(HttpMethod.GET, "/api/v1/nutrition/day?date=" + today, null, other)).get("entries").size());
+        assertEquals(404, call(HttpMethod.DELETE, "/api/v1/nutrition/entries/" + pastaId, null, other).getStatusCode().value());
+
+        assertEquals(204, call(HttpMethod.DELETE, "/api/v1/nutrition/entries/" + pastaId, null, token).getStatusCode().value());
+        assertEquals(1, body(call(HttpMethod.GET, "/api/v1/nutrition/day?date=" + today, null, token)).get("entries").size());
+    }
+
+    @Test
+    void foodSearchWorksOfflineAndEstimateNeedsGroqKey() throws Exception {
+        String token = newUserToken();
+
+        // Open Food Facts irraggiungibile: restano alimenti di base e un'indicazione per il frontend.
+        JsonNode search = body(call(HttpMethod.GET, "/api/v1/nutrition/foods/search?q=petto", null, token));
+        assertEquals("Petto di pollo", search.get("base").get(0).get("name").asText());
+        assertTrue(search.get("productsUnavailable").asBoolean());
+        assertEquals(502, call(HttpMethod.GET, "/api/v1/nutrition/foods/products/8076809513753", null, token)
+            .getStatusCode().value());
+
+        ResponseEntity<String> estimate = call(HttpMethod.POST, "/api/v1/nutrition/estimate",
+            Map.of("description", "pasta al pomodoro"), token);
+        assertEquals(503, estimate.getStatusCode().value());
+        assertEquals("AI_NOT_CONFIGURED", body(estimate).get("error").asText());
     }
 
     // ---------------------------------------------------------------- peso unico

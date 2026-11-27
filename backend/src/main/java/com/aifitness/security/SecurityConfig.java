@@ -57,6 +57,7 @@ public class SecurityConfig {
                                 "/api/v1/users/me",
                                 "/api/v1/fitness/profile",
                                 "/api/v1/fitness/targets",
+                                "/api/v1/nutrition/**",
                                 "/api/v1/measurements",
                                 "/api/v1/measurements/**",
                                 "/api/v1/coach/**"

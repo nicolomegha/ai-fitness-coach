@@ -3,6 +3,7 @@ package com.aifitness.chat;
 import java.net.http.HttpClient;
 import java.time.Duration;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
@@ -26,6 +27,8 @@ public class GroqChatModel implements ChatModel {
 
     /** Comprende anche i token di ragionamento del modello. */
     static final int MAX_COMPLETION_TOKENS = 1200;
+    /** Un pasto con molti alimenti richiede più spazio di una risposta in chat. */
+    static final int MAX_JSON_COMPLETION_TOKENS = 2000;
 
     private final RestClient http;
     private final String apiKey;
@@ -47,22 +50,38 @@ public class GroqChatModel implements ChatModel {
 
     @Override
     public String reply(String system, List<ChatMessage> messages) {
-        if (apiKey.isEmpty()) {
-            throw new NotConfiguredException();
-        }
-
         List<Map<String, String>> payload = new ArrayList<>();
         payload.add(Map.of("role", "system", "content", system));
         messages.forEach(m -> payload.add(Map.of("role", m.role(), "content", m.content())));
 
-        Map<String, Object> body = Map.of(
+        return complete(new HashMap<>(Map.of(
             "model", model,
             "messages", payload,
             "max_completion_tokens", MAX_COMPLETION_TOKENS,
             // Ragionamento breve: risposte rapide e meno token consumati dalla quota.
             "reasoning_effort", "low",
             // Il ragionamento non torna nella risposta: arriva solo il testo per l'utente.
-            "include_reasoning", false);
+            "include_reasoning", false)));
+    }
+
+    @Override
+    public String replyJson(String system, String user) {
+        return complete(new HashMap<>(Map.of(
+            "model", model,
+            "messages", List.of(
+                Map.of("role", "system", "content", system),
+                Map.of("role", "user", "content", user)),
+            "max_completion_tokens", MAX_JSON_COMPLETION_TOKENS,
+            "reasoning_effort", "low",
+            "include_reasoning", false,
+            // Modalità JSON: il modello risponde con un oggetto JSON valido.
+            "response_format", Map.of("type", "json_object"))));
+    }
+
+    private String complete(Map<String, Object> body) {
+        if (apiKey.isEmpty()) {
+            throw new NotConfiguredException();
+        }
 
         CompletionResponse response;
         try {

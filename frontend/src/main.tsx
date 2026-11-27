@@ -1,11 +1,19 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { createRoot } from 'react-dom/client';
-import { Activity, ShieldCheck, Dumbbell, ChartNoAxesCombined } from 'lucide-react';
+import { Activity, ShieldCheck, Dumbbell, ChartNoAxesCombined, Utensils } from 'lucide-react';
 import { AuthPanel } from './AuthPanel';
 import { ProfilePanel } from './ProfilePanel';
 import { Dashboard } from './Dashboard';
+import { NutritionPage } from './NutritionPage';
 import { clearSession, loadSession, saveSession, type Session } from './auth';
 import './style.css';
+
+type View = 'progress' | 'nutrition';
+const VIEW_KEY = 'formaai.view';
+const VIEWS: { value: View; label: string; icon: React.ReactNode }[] = [
+  { value: 'progress', label: 'Progressi', icon: <ChartNoAxesCombined size={17} aria-hidden="true" /> },
+  { value: 'nutrition', label: 'Alimentazione', icon: <Utensils size={17} aria-hidden="true" /> },
+];
 
 function App() {
   const [session, setSession] = useState<Session | null>(() => loadSession());
@@ -31,6 +39,33 @@ function App() {
     setSession(next);
   }
 
+  const [view, setView] = useState<View>(() => {
+    try {
+      return sessionStorage.getItem(VIEW_KEY) === 'nutrition' ? 'nutrition' : 'progress';
+    } catch {
+      return 'progress';
+    }
+  });
+
+  function changeView(next: View) {
+    setView(next);
+    try {
+      sessionStorage.setItem(VIEW_KEY, next);
+    } catch {
+      // Storage non disponibile: la sezione scelta vale solo fino al ricaricamento.
+    }
+  }
+
+  const profilePanel = (s: Session) => (
+    <ProfilePanel
+      session={s}
+      onLogout={() => logout()}
+      onUnauthorized={handleUnauthorized}
+      dataVersion={dataVersion}
+      onDataChange={handleDataChange}
+    />
+  );
+
   // Chiude la sessione allo scadere del token.
   useEffect(() => {
     if (!session) return;
@@ -50,20 +85,34 @@ function App() {
         <span className="tag">EARLY ACCESS · v0.1</span>
       </header>
       {session ? (
-        <Dashboard
-          session={session}
-          onUnauthorized={handleUnauthorized}
-          dataVersion={dataVersion}
-          onDataChange={handleDataChange}
-        >
-          <ProfilePanel
-            session={session}
-            onLogout={() => logout()}
-            onUnauthorized={handleUnauthorized}
-            dataVersion={dataVersion}
-            onDataChange={handleDataChange}
-          />
-        </Dashboard>
+        <>
+          <nav className="app-nav" aria-label="Sezioni">
+            {VIEWS.map(v => (
+              <button
+                key={v.value}
+                type="button"
+                aria-current={view === v.value ? 'page' : undefined}
+                onClick={() => changeView(v.value)}
+              >
+                {v.icon} {v.label}
+              </button>
+            ))}
+          </nav>
+          {view === 'progress' ? (
+            <Dashboard
+              session={session}
+              onUnauthorized={handleUnauthorized}
+              dataVersion={dataVersion}
+              onDataChange={handleDataChange}
+            >
+              {profilePanel(session)}
+            </Dashboard>
+          ) : (
+            <NutritionPage session={session} onUnauthorized={handleUnauthorized} dataVersion={dataVersion}>
+              {profilePanel(session)}
+            </NutritionPage>
+          )}
+        </>
       ) : (
       <main>
         <section className="intro">

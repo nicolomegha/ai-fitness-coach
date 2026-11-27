@@ -4,6 +4,7 @@ import java.time.Clock;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 
 import org.springframework.stereotype.Service;
@@ -36,6 +37,21 @@ public class TargetsService {
         if (p.getActivityLevel() == null) missing.add("activityLevel");
         if (!missing.isEmpty()) throw new ProfileIncompleteException(missing);
 
+        return calculate(p);
+    }
+
+    /**
+     * Come {@link #targetsFor}, ma vuoto se il profilo manca o è incompleto. Da usare dentro altre
+     * transazioni: un'eccezione, anche se gestita, segnerebbe la transazione da annullare.
+     */
+    @Transactional(readOnly = true)
+    public Optional<TargetCalculator.Targets> findTargets(UUID userId) {
+        return profiles.findByUser_Id(userId)
+            .filter(p -> p.getSex() != null && p.getActivityLevel() != null)
+            .map(this::calculate);
+    }
+
+    private TargetCalculator.Targets calculate(FitnessProfile p) {
         return TargetCalculator.calculate(
             new TargetCalculator.Input(
                 p.getSex(),

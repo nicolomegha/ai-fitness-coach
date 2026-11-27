@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { MessageCircle, Send, Trash2 } from 'lucide-react';
 import type { Session } from './auth';
+import { ChatText } from './ChatText';
 import { MAX_MESSAGE_LENGTH, chatErrorOf, sendChat, type ChatMessage } from './chat';
 
 type Props = {
@@ -127,7 +128,7 @@ export function CoachChat({ session, onUnauthorized }: Props) {
         {messages.map((m, i) => (
           <div key={i} className={`bubble ${m.role}`}>
             <span className="sr-only">{m.role === 'user' ? 'Tu:' : 'Coach:'}</span>
-            {m.content}
+            {m.role === 'assistant' ? <ChatText text={m.content} /> : m.content}
           </div>
         ))}
         {busy && (
