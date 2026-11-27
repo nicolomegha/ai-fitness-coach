@@ -103,7 +103,6 @@ curl -s "http://localhost:8080/api/v1/measurements/trend?days=30" -H "Authorizat
 - JWT stateless senza revoca, logout o refresh token: un token resta valido fino alla scadenza (60 minuti).
 - CSRF è disabilitato perché l'API usa solo token Bearer; andrà rivisto se si passerà a cookie.
 - Il database contiene dati personali: non usare dati sanitari reali durante lo sviluppo iniziale.
-- Non ci sono test end-to-end nel browser (es. Playwright): i flussi dell'interfaccia sono coperti da test dei componenti.
 
 ## Test
 **Backend** (cartella `backend`):
@@ -120,7 +119,14 @@ npm run test:watch   # in ascolto durante lo sviluppo
 ```
 Vitest + Testing Library (jsdom): funzioni di calcolo (età, formattazione, scala del grafico) e componenti (login/registrazione, modulo profilo, modulo misurazioni, storico, grafico con tastiera). Le chiamate al backend sono simulate.
 
+**End-to-end nel browser** (cartella `frontend`, con database e backend avviati):
+```bash
+npm run test:e2e
+```
+Playwright esegue nel browser vero, su desktop e su telefono (Pixel 7), il percorso completo: registrazione, login, onboarding, peso dell'onboarding nel grafico, nuova misurazione, eliminazione, ricaricamento, uscita; più credenziali sbagliate e assenza di scorrimento orizzontale. Ogni test crea un utente nuovo. In locale usa il Chrome installato; avvia il frontend se non è già attivo.
+
+**CI su GitHub Actions** (`.github/workflows/ci.yml`): a ogni push su `main` e a ogni pull request partono tre job — *Backend* (`mvn verify`, con i test di integrazione), *Frontend* (test e build) e, se passano, *End-to-end* (PostgreSQL come servizio, backend dal jar, Playwright con Chromium). In caso di errore i report vengono allegati all'esecuzione.
+
 ## Prossimi incrementi
 1. Coaching AI basato su profilo e andamento.
-2. Test end-to-end nel browser (es. Playwright) ed esecuzione automatica dei test su GitHub (Actions).
-3. Rate limit su login e registrazione, verifica email.
+2. Rate limit su login e registrazione, verifica email.

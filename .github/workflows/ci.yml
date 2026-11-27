@@ -1,0 +1,129 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+# Un nuovo push sullo stesso ramo annulla l'esecuzione precedente ancora in corso.
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  backend:
+    name: Backend (unit + integrazione)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: maven
+      # verify = test unitari (surefire) + test di integrazione su PostgreSQL in Docker (failsafe/Testcontainers)
+      - run: mvn -B -ntp verify
+      - name: Report dei test
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: backend-test-reports
+          path: |
+            backend/target/surefire-reports
+            backend/target/failsafe-reports
+
+  frontend:
+    name: Frontend (test + build)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - run: npm ci
+      - run: npm test
+      - run: npm run build
+
+  e2e:
+    name: End-to-end (Playwright)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    needs: [backend, frontend]
+    services:
+      db:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_DB: fitness
+          POSTGRES_USER: fitness
+          POSTGRES_PASSWORD: ci_only_password
+        # Stessa porta del docker-compose locale: il backend la usa come default.
+        ports:
+          - 5433:5432
+        options: >-
+          --health-cmd "pg_isready -U fitness -d fitness"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: maven
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Build backend
+        working-directory: backend
+        run: mvn -B -ntp -DskipTests package
+
+      - name: Avvio backend
+        working-directory: backend
+        env:
+          DB_PASSWORD: ci_only_password
+        run: |
+          # Segreto JWT casuale, valido solo per questa esecuzione.
+          export JWT_SECRET="$(openssl rand -base64 32)"
+          nohup java -jar target/backend-0.1.0.jar > backend.log 2>&1 &
+          for i in $(seq 1 60); do
+            curl -sf http://localhost:8080/actuator/health && exit 0
+            sleep 2
+          done
+          echo "Il backend non si è avviato"; cat backend.log; exit 1
+
+      - name: Dipendenze frontend e browser
+        working-directory: frontend
+        run: |
+          npm ci
+          npx playwright install --with-deps chromium
+
+      - name: Test end-to-end
+        working-directory: frontend
+        run: npx playwright test
+
+      - name: Report Playwright e log backend
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: e2e-report
+          path: |
+            frontend/playwright-report
+            frontend/test-results
+            backend/backend.log
