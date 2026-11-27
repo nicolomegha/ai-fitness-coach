@@ -20,6 +20,8 @@ export const LIMITS = {
   heightCm: { min: 50, max: 250 },
   weightKg: { min: 20, max: 500 },
   trainingDays: { min: 0, max: 7 },
+  /** Età in anni compiuti (AgeBetween nel backend): l'app è per maggiorenni. */
+  age: { min: 18, max: 120 },
 } as const;
 
 export type ProfileInput = {
@@ -70,9 +72,9 @@ export function ageFrom(birthDate: string, today = new Date()): number {
   return age;
 }
 
-/** Data di oggi in formato yyyy-mm-dd, nel fuso orario locale. */
-export function todayIso(): string {
+/** Data di oggi meno `years` anni, in formato yyyy-mm-dd nel fuso orario locale. */
+export function yearsAgoIso(years: number): string {
   const now = new Date();
   const pad = (n: number) => String(n).padStart(2, '0');
-  return `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
+  return `${now.getFullYear() - years}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
 }

@@ -46,6 +46,12 @@ public class SecurityConfig {
                         .requestMatchers(
                                 "/actuator/health"
                         ).permitAll()
+                        // Pagina d'errore interna di Spring: senza questa regola ogni errore
+                        // (es. 400 di validazione) verrebbe trasformato in 403 da denyAll.
+                        // Il dettaglio dell'errore non viene esposto (server.error.include-message=never).
+                        .requestMatchers(
+                                "/error"
+                        ).permitAll()
                         // Accessibile soltanto con autenticazione valida
                         .requestMatchers(
                                 "/api/v1/users/me",

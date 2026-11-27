@@ -9,8 +9,9 @@ import jakarta.validation.constraints.DecimalMin;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotNull;
-import jakarta.validation.constraints.Past;
 import jakarta.validation.constraints.Pattern;
+
+import com.aifitness.validation.AgeBetween;
 
 public record FitnessProfileRequest(
 
@@ -24,8 +25,9 @@ public record FitnessProfileRequest(
     @DecimalMax("500.00")
     BigDecimal weightKg,
 
+    // L'app è riservata ai maggiorenni: tratta dati sul corpo e dà consigli di allenamento.
     @NotNull
-    @Past
+    @AgeBetween(min = 18, max = 120)
     LocalDate birthDate,
 
     @NotNull

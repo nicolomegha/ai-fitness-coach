@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { ArrowRight } from 'lucide-react';
 import { statusOf } from './auth';
-import { GOALS, LEVELS, LIMITS, todayIso, type Goal, type Level, type ProfileInput } from './profile';
+import { GOALS, LEVELS, LIMITS, ageFrom, yearsAgoIso, type Goal, type Level, type ProfileInput } from './profile';
 
 type Props = {
   initial?: ProfileInput | null;
@@ -28,8 +28,13 @@ export function ProfileForm({ initial, onSubmit, onCancel }: Props) {
       setError('Scegli obiettivo, livello e allenamenti a settimana.');
       return;
     }
-    if (birthDate >= todayIso()) {
-      setError('La data di nascita deve essere nel passato.');
+    const age = ageFrom(birthDate);
+    if (age < LIMITS.age.min) {
+      setError(`Devi avere almeno ${LIMITS.age.min} anni per usare FormaAI.`);
+      return;
+    }
+    if (age > LIMITS.age.max) {
+      setError('Controlla la data di nascita: sembra troppo lontana nel tempo.');
       return;
     }
     setBusy(true);
@@ -94,12 +99,16 @@ export function ProfileForm({ initial, onSubmit, onCancel }: Props) {
       <input
         id="birthDate"
         type="date"
-        min="1900-01-01"
-        max={todayIso()}
+        min={yearsAgoIso(LIMITS.age.max)}
+        max={yearsAgoIso(LIMITS.age.min)}
+        aria-describedby="birthDate-hint"
         value={birthDate}
         onChange={e => setBirthDate(e.target.value)}
         required
       />
+      <small id="birthDate-hint" className="hint">
+        FormaAI è riservata ai maggiorenni.
+      </small>
 
       <fieldset>
         <legend>Obiettivo</legend>

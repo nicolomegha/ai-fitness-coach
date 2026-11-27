@@ -18,6 +18,7 @@ import org.springframework.test.web.servlet.MockMvc;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -81,6 +82,22 @@ class FitnessProfileControllerSecurityTest {
         .andExpect(status().isOk());
 
         verify(service).saveProfile(eq(userId), any(FitnessProfileRequest.class));
+    }
+
+    @Test
+    void shouldRejectMinor() throws Exception {
+
+        String minorBirthDate = LocalDate.now().minusYears(17).toString();
+
+        mockMvc.perform(
+                put("/api/v1/fitness/profile")
+                    .with(jwt().jwt(token -> token.subject(UUID.randomUUID().toString())))
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .content(VALID_BODY.replace("1995-05-10", minorBirthDate))
+        )
+        .andExpect(status().isBadRequest());
+
+        verifyNoInteractions(service);
     }
 
     @Test

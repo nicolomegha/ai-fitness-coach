@@ -37,22 +37,22 @@ public class FitnessProfile {
     )
     private User user;
 
-    @Column(name = "height_cm")
+    @Column(name = "height_cm", nullable = false)
     private Integer heightCm;
 
-    @Column(name = "weight_kg", precision = 5, scale = 2)
+    @Column(name = "weight_kg", nullable = false, precision = 5, scale = 2)
     private BigDecimal weightKg;
 
-    @Column(name = "birth_date")
+    @Column(name = "birth_date", nullable = false)
     private LocalDate birthDate;
 
-    @Column(name = "fitness_goal", length = 30)
+    @Column(name = "fitness_goal", nullable = false, length = 30)
     private String fitnessGoal;
 
-    @Column(name = "experience_level", length = 30)
+    @Column(name = "experience_level", nullable = false, length = 30)
     private String experienceLevel;
 
-    @Column(name = "training_days_per_week")
+    @Column(name = "training_days_per_week", nullable = false)
     private Integer trainingDaysPerWeek;
 
     @Column(name = "created_at", nullable = false)
