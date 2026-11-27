@@ -16,11 +16,6 @@ type LoginResponse = {
   tokenType: string;
 };
 
-export type CurrentUser = {
-  id: string;
-  email: string;
-};
-
 const STORAGE_KEY = 'formaai.session';
 const FALLBACK_TTL_MS = 60 * 60 * 1000;
 
@@ -82,13 +77,6 @@ export async function login(email: string, password: string): Promise<Session> {
     token: data.accessToken,
     expiresAt: readExpiry(data.accessToken) ?? Date.now() + FALLBACK_TTL_MS,
   };
-}
-
-export async function fetchCurrentUser(token: string): Promise<CurrentUser> {
-  const { data } = await api.get<CurrentUser>('/users/me', {
-    headers: { Authorization: `Bearer ${token}` },
-  });
-  return data;
 }
 
 export function statusOf(err: unknown): number | undefined {

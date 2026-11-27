@@ -2,8 +2,8 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { Activity, ShieldCheck, Dumbbell, ChartNoAxesCombined } from 'lucide-react';
 import { AuthPanel } from './AuthPanel';
-import { AccountPanel } from './AccountPanel';
-import { clearSession, fetchCurrentUser, loadSession, saveSession, statusOf, type Session } from './auth';
+import { ProfilePanel } from './ProfilePanel';
+import { clearSession, loadSession, saveSession, type Session } from './auth';
 import './style.css';
 
 function App() {
@@ -15,6 +15,11 @@ function App() {
     setSession(null);
     setNotice(reason);
   }, []);
+
+  const handleUnauthorized = useCallback(
+    () => logout('La sessione non è più valida. Accedi di nuovo.'),
+    [logout],
+  );
 
   function handleLogin(next: Session) {
     saveSession(next);
@@ -31,19 +36,6 @@ function App() {
     );
     return () => clearTimeout(timer);
   }, [session, logout]);
-
-  // Verifica col backend che il token salvato sia ancora valido.
-  const token = session?.token;
-  useEffect(() => {
-    if (!token) return;
-    let cancelled = false;
-    fetchCurrentUser(token).catch(err => {
-      if (!cancelled && statusOf(err) === 401) logout('La sessione non è più valida. Accedi di nuovo.');
-    });
-    return () => {
-      cancelled = true;
-    };
-  }, [token, logout]);
 
   return (
     <div className="shell">
@@ -79,7 +71,7 @@ function App() {
           </div>
         </section>
         {session ? (
-          <AccountPanel session={session} onLogout={() => logout()} />
+          <ProfilePanel session={session} onLogout={() => logout()} onUnauthorized={handleUnauthorized} />
         ) : (
           <AuthPanel key={notice ?? 'auth'} onLogin={handleLogin} notice={notice} />
         )}

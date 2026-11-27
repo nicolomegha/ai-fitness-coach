@@ -18,9 +18,9 @@ Tutti gli altri path sono negati (`denyAll`). Il token JWT è firmato HS256, sca
 
 Schema Flyway: `V1__initial_schema.sql` (users, user_profiles, user_goals, training_preferences, body_measurements) e `V2__create_fitness_profiles.sql` (fitness_profiles). Solo `users` e `fitness_profiles` sono usate dal codice.
 
-**Frontend** (React + Vite): una pagina con due schede, **Accedi** e **Registrati**. Dopo la registrazione si passa al login con l'email già compilata; dopo il login il pannello mostra l'account e la scadenza della sessione, con il pulsante **Esci**. Il token è salvato in `sessionStorage` (sparisce chiudendo la scheda), la sessione si chiude da sola alla scadenza del JWT e viene verificata con `GET /api/v1/users/me` al caricamento. Onboarding e dashboard non sono ancora presenti (l'anteprima dashboard è un placeholder statico).
+**Frontend** (React + Vite): una pagina con due schede, **Accedi** e **Registrati**. Dopo la registrazione si passa al login con l'email già compilata; dopo il login il pannello carica il profilo fitness (`GET /api/v1/fitness/profile`): se manca mostra l'**onboarding** (altezza, peso, data di nascita, obiettivo, esperienza, allenamenti a settimana, con gli stessi limiti del backend), altrimenti un riepilogo con **Modifica profilo**. Email e **Esci** sono sempre in fondo al pannello. Il token è salvato in `sessionStorage` (sparisce chiudendo la scheda), la sessione si chiude da sola alla scadenza del JWT e se il backend risponde `401`. La dashboard non è ancora presente (l'anteprima è un placeholder statico).
 
-**Non ancora implementati:** refresh token e logout lato server, onboarding nell'interfaccia, API misurazioni, dashboard reale e AI.
+**Non ancora implementati:** refresh token e logout lato server, API misurazioni, dashboard reale e AI.
 
 ## Prerequisiti
 - Node.js 20+ e npm
@@ -90,6 +90,6 @@ curl -i http://localhost:8080/api/v1/users/me -H "Authorization: Bearer $TOKEN"
 - Non sono stati eseguiti test end-to-end.
 
 ## Prossimi incrementi
-1. Onboarding nell'interfaccia; chiarire il rapporto tra le tabelle di V1 non usate e `fitness_profiles`.
+1. Chiarire il rapporto tra le tabelle di V1 non usate e `fitness_profiles`; valutare un vincolo di età minima lato backend.
 2. API misurazioni autorizzate e trend.
 3. Dashboard reale e test di integrazione.
