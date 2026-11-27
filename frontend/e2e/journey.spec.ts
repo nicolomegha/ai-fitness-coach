@@ -89,13 +89,25 @@ test('credenziali sbagliate mostrano un errore e non fanno entrare', async ({ pa
   await expect(page.getByRole('heading', { name: 'I tuoi progressi' })).toHaveCount(0);
 });
 
-test('nessuno scorrimento orizzontale della pagina', async ({ page }) => {
-  const { email, password } = newUser();
+test('nessuno scorrimento orizzontale della pagina, anche con un\'email lunga', async ({ page }) => {
+  const { password } = newUser();
+  // Email volutamente lunga: in passato allargava la colonna laterale su schermi stretti.
+  const email = `utente-con-un-indirizzo-molto-lungo-${Date.now()}@dominio-di-prova-esteso.example.test`;
   await page.goto('/');
   await register(page, email, password);
   await login(page, password);
   await expect(page.getByRole('heading', { name: 'I tuoi progressi' })).toBeVisible();
 
-  const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
-  expect(overflow).toBeLessThanOrEqual(0);
+  // Attende anche il pannello profilo (onboarding), che contiene la riga con l'email.
+  await expect(page.locator('.session-bar')).toBeVisible();
+
+  const overflow = await page.evaluate(() => {
+    const width = document.documentElement.clientWidth;
+    const wide = [...document.querySelectorAll('body *')]
+      .filter(el => el.getBoundingClientRect().right > width + 1)
+      .slice(0, 5)
+      .map(el => `${el.tagName.toLowerCase()}.${el.className}`);
+    return { extra: document.documentElement.scrollWidth - width, wide };
+  });
+  expect(overflow.extra, `elementi oltre il bordo: ${overflow.wide.join(', ')}`).toBeLessThanOrEqual(0);
 });
