@@ -22,9 +22,13 @@ Tutti gli altri path sono negati (`denyAll`); `/error` è aperto solo perché Sp
 
 Schema Flyway: `V1__initial_schema.sql` (users e prime tabelle), `V2__create_fitness_profiles.sql` (fitness_profiles), `V3__cleanup_schema.sql` (rimuove le tabelle di V1 mai usate — user_profiles, user_goals, training_preferences — e rende obbligatori i campi del profilo). Tabelle attuali: `users`, `fitness_profiles` e `body_measurements` (misurazioni corporee).
 
-**Frontend** (React + Vite): una pagina con due schede, **Accedi** e **Registrati**. Dopo la registrazione si passa al login con l'email già compilata; dopo il login il pannello carica il profilo fitness (`GET /api/v1/fitness/profile`): se manca mostra l'**onboarding** (altezza, peso, data di nascita, obiettivo, esperienza, allenamenti a settimana, con gli stessi limiti del backend), altrimenti un riepilogo con **Modifica profilo**. Email e **Esci** sono sempre in fondo al pannello. Il token è salvato in `sessionStorage` (sparisce chiudendo la scheda), la sessione si chiude da sola alla scadenza del JWT e se il backend risponde `401`. La dashboard non è ancora presente (l'anteprima è un placeholder statico).
+**Frontend** (React + Vite):
+- **Da non autenticati:** pagina di presentazione con due schede, **Accedi** e **Registrati**; dopo la registrazione si passa al login con l'email già compilata.
+- **Dopo il login — dashboard:** selettore di periodo (7/30/90 giorni, 1 anno); riquadri con peso attuale, vita e numero di misurazioni, con le variazioni del periodo da `GET /measurements/trend` (neutre, senza verde/rosso: se calare è un bene dipende dall'obiettivo); grafico SVG del peso con crosshair, tooltip e navigazione da tastiera (frecce, Inizio/Fine, Esc); storico in tabella, che è anche la vista accessibile dei dati, con eliminazione a conferma in due passaggi.
+- **Colonna laterale:** modulo **Nuova misurazione** (data, peso, vita, fianchi, petto; almeno un valore) e pannello profilo: **onboarding** se il profilo manca, altrimenti riepilogo con **Modifica profilo**; email ed **Esci** in fondo.
+- Il token è salvato in `sessionStorage` (sparisce chiudendo la scheda); la sessione si chiude alla scadenza del JWT o se il backend risponde `401`.
 
-**Non ancora implementati:** refresh token e logout lato server, interfaccia per le misurazioni (l'API esiste), dashboard reale e AI.
+**Non ancora implementati:** refresh token e logout lato server, coaching AI.
 
 ## Prerequisiti
 - Node.js 20+ e npm
@@ -100,5 +104,6 @@ curl -s "http://localhost:8080/api/v1/measurements/trend?days=30" -H "Authorizat
 - Non sono stati eseguiti test end-to-end.
 
 ## Prossimi incrementi
-1. Dashboard reale nel frontend: inserimento misurazioni, storico e grafico dell'andamento.
-2. Test di integrazione con un database reale (es. Testcontainers).
+1. Test di integrazione con un database reale (es. Testcontainers) e test automatici del frontend.
+2. Allineare il peso del profilo con l'ultima misurazione (oggi sono dati separati).
+3. Coaching AI basato su profilo e andamento.

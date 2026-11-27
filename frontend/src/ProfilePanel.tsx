@@ -134,7 +134,7 @@ function ProfileSummary({ profile, saved, onEdit }: { profile: FitnessProfile; s
     <>
       <span className="eyebrow">IL TUO PROFILO</span>
       <h2>Tutto pronto.</h2>
-      <p>Questi sono i dati da cui partirà il tuo coaching. La dashboard arriverà nei prossimi incrementi.</p>
+      <p>Questi sono i dati da cui partirà il tuo coaching.</p>
       {saved && (
         <div role="status" className="status">
           Profilo salvato.

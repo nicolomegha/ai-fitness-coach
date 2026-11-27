@@ -3,6 +3,7 @@ import { createRoot } from 'react-dom/client';
 import { Activity, ShieldCheck, Dumbbell, ChartNoAxesCombined } from 'lucide-react';
 import { AuthPanel } from './AuthPanel';
 import { ProfilePanel } from './ProfilePanel';
+import { Dashboard } from './Dashboard';
 import { clearSession, loadSession, saveSession, type Session } from './auth';
 import './style.css';
 
@@ -45,6 +46,11 @@ function App() {
         </div>
         <span className="tag">EARLY ACCESS · v0.1</span>
       </header>
+      {session ? (
+        <Dashboard session={session} onUnauthorized={handleUnauthorized}>
+          <ProfilePanel session={session} onLogout={() => logout()} onUnauthorized={handleUnauthorized} />
+        </Dashboard>
+      ) : (
       <main>
         <section className="intro">
           <div className="eyebrow">IL TUO PERCORSO, GUIDATO DAI DATI</div>
@@ -61,21 +67,18 @@ function App() {
           <div className="preview">
             <div className="preview-top">
               <span>LA TUA DASHBOARD</span>
-              <span>IN ARRIVO</span>
+              <span>DOPO L'ACCESSO</span>
             </div>
             <div className="placeholder">
               <Activity size={34} />
               <p>Il tuo percorso inizierà qui</p>
-              <small>Misurazioni, obiettivi e coaching AI</small>
+              <small>Peso, misure e andamento in un colpo d'occhio</small>
             </div>
           </div>
         </section>
-        {session ? (
-          <ProfilePanel session={session} onLogout={() => logout()} onUnauthorized={handleUnauthorized} />
-        ) : (
-          <AuthPanel key={notice ?? 'auth'} onLogin={handleLogin} notice={notice} />
-        )}
+        <AuthPanel key={notice ?? 'auth'} onLogin={handleLogin} notice={notice} />
       </main>
+      )}
       <footer>© FORMAAI · Prototipo tecnico — non è un servizio sanitario.</footer>
     </div>
   );
