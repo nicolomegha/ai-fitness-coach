@@ -31,6 +31,13 @@ server:
   error:
     include-message: never
 
+# La posta è facoltativa: un server SMTP assente o irraggiungibile non deve rendere l'app "non sana"
+# (i deploy e la CI aspettano /actuator/health UP). Gli errori di invio sono già registrati nel log.
+management:
+  health:
+    mail:
+      enabled: false
+
 # Configurazione JWT
 app:
   # Versione dell'informativa privacy in vigore (deve coincidere con POLICY_VERSION in frontend/src/PrivacyPolicy.tsx).
