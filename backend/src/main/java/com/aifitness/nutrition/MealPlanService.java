@@ -40,7 +40,13 @@ public class MealPlanService {
     private final AiMealPlanner ai;
     private final ObjectMapper json;
     private final Clock clock;
-    private final DailyQuota quota;
+    private DailyQuota quota;
+
+    /** Contatori nel database (in esecuzione); senza, restano in memoria come nei test unitari. */
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    void setUsageStore(com.aifitness.usage.UsageStore store) {
+        this.quota = new DailyQuota(quota.limit(), "MEAL_PLAN", store);
+    }
     private final String aiModel;
 
     public MealPlanService(MealPlanRepository plans, FoodEntryRepository entries, FitnessProfileRepository profiles,

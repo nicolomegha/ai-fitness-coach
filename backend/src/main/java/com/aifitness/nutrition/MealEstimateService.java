@@ -52,7 +52,13 @@ public class MealEstimateService {
     private final ChatModel model;
     private final ObjectMapper json;
     private final Clock clock;
-    private final DailyQuota quota;
+    private DailyQuota quota;
+
+    /** Contatori nel database (in esecuzione); senza, restano in memoria come nei test unitari. */
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    void setUsageStore(com.aifitness.usage.UsageStore store) {
+        this.quota = new DailyQuota(quota.limit(), "MEAL_ESTIMATE", store);
+    }
 
     public MealEstimateService(ChatModel model, ObjectMapper json, Clock clock,
                                @Value("${app.nutrition.estimate-daily-limit-per-user:20}") int dailyLimit) {

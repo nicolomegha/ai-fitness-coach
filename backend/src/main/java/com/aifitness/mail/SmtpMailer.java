@@ -9,6 +9,8 @@ import org.springframework.mail.SimpleMailMessage;
 import org.springframework.mail.javamail.JavaMailSender;
 import org.springframework.stereotype.Component;
 
+import com.aifitness.observability.AppMetrics;
+
 /**
  * Invia tramite il server SMTP configurato ({@code MAIL_HOST}, {@code MAIL_PORT}...). Senza server configurato non
  * spedisce e lo scrive nel log, senza il contenuto (che contiene link di accesso). Un errore di invio non blocca
@@ -36,6 +38,7 @@ public class SmtpMailer implements Mailer {
         JavaMailSender mail = configured ? sender.getIfAvailable() : null;
         if (mail == null) {
             log.warn("Email \"{}\" non inviata: server SMTP non configurato (MAIL_HOST)", subject);
+            AppMetrics.mail("not_configured");
             return false;
         }
         SimpleMailMessage message = new SimpleMailMessage();
@@ -45,9 +48,11 @@ public class SmtpMailer implements Mailer {
         message.setText(text);
         try {
             mail.send(message);
+            AppMetrics.mail("sent");
             return true;
         } catch (MailException e) {
             log.warn("Email \"{}\" non inviata: {}", subject, e.getClass().getSimpleName());
+            AppMetrics.mail("failed");
             return false;
         }
     }

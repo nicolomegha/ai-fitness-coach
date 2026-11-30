@@ -51,6 +51,11 @@ class CoachIT {
     static final PostgreSQLContainer<?> POSTGRES = new PostgreSQLContainer<>("postgres:16-alpine");
 
     @DynamicPropertySource
+    static void managementPort(DynamicPropertyRegistry registry) {
+        registry.add("management.server.port", () -> "0");
+    }
+
+    @DynamicPropertySource
     static void props(DynamicPropertyRegistry registry) {
         byte[] key = new byte[32];
         new SecureRandom().nextBytes(key);

@@ -57,7 +57,13 @@ public class ChatService {
     private final BodyMeasurementRepository measurements;
     private final Clock clock;
     /** Messaggi inviati oggi per utente. */
-    private final DailyQuota quota;
+    private DailyQuota quota;
+
+    /** Contatori nel database (in esecuzione); senza, restano in memoria come nei test unitari. */
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    void setUsageStore(com.aifitness.usage.UsageStore store) {
+        this.quota = new DailyQuota(quota.limit(), "CHAT", store);
+    }
 
     public ChatService(
             ChatModel model,

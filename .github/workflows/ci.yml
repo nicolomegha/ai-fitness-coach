@@ -103,7 +103,7 @@ jobs:
           export JWT_SECRET="$(openssl rand -base64 32)"
           nohup java -jar target/backend-0.1.0.jar > backend.log 2>&1 &
           for i in $(seq 1 60); do
-            curl -sf http://localhost:8080/actuator/health && exit 0
+            curl -sf http://localhost:8081/actuator/health && exit 0
             sleep 2
           done
           echo "Il backend non si è avviato"; cat backend.log; exit 1

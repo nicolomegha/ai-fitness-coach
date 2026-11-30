@@ -24,6 +24,7 @@ import {
 } from './auth';
 import { ResetPasswordPanel, VerifyEmailBanner } from './AccountSecurity';
 import { ConsentGate } from './ConsentGate';
+import { ErrorBoundary } from './ErrorBoundary';
 import { PrivacyLink } from './PrivacyPolicy';
 import { fetchConsents, isValid, type ConsentStatus } from './privacy';
 import './style.css';
@@ -333,6 +334,8 @@ function clearLinkParams() {
 
 createRoot(document.getElementById('root')!).render(
   <React.StrictMode>
-    <App />
+    <ErrorBoundary>
+      <App />
+    </ErrorBoundary>
   </React.StrictMode>,
 );

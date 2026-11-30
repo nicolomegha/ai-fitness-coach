@@ -413,3 +413,4 @@ footer .link-button.inline{color:inherit}
 .change-password input{padding:11px 12px}
 .change-password .secondary.compact{width:auto;display:inline-flex}
 @media(max-width:620px){.verify-banner{flex-wrap:wrap}}
+.error-icon{color:#ffb4a4}

@@ -50,8 +50,14 @@ public class SecurityConfig {
                                 "/api/v1/auth/password/forgot",
                                 "/api/v1/auth/password/reset"
                         ).permitAll()
+                        // Porta di gestione (8081, solo 127.0.0.1): salute e metriche senza dati personali
                         .requestMatchers(
-                                "/actuator/health"
+                                "/actuator/health",
+                                "/actuator/health/**",
+                                "/actuator/info",
+                                "/actuator/prometheus",
+                                "/actuator/metrics",
+                                "/actuator/metrics/**"
                         ).permitAll()
                         // Pagina d'errore interna di Spring: senza questa regola ogni errore
                         // (es. 400 di validazione) verrebbe trasformato in 403 da denyAll.

@@ -41,7 +41,13 @@ public class PlanService {
     private final AiPlanGenerator ai;
     private final ObjectMapper json;
     private final Clock clock;
-    private final DailyQuota quota;
+    private DailyQuota quota;
+
+    /** Contatori nel database (in esecuzione); senza, restano in memoria come nei test unitari. */
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    void setUsageStore(com.aifitness.usage.UsageStore store) {
+        this.quota = new DailyQuota(quota.limit(), "TRAINING_PLAN", store);
+    }
     private final String aiModel;
 
     public PlanService(TrainingPlanRepository plans, WorkoutRepository workouts, FitnessProfileRepository profiles,

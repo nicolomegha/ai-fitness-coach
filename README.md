@@ -93,7 +93,7 @@ Ogni riga salva i valori della porzione mangiata, così i totali restano corrett
 
 **Coach e chat vedono tutti i dati (`CoachContext`):** oltre a profilo e misure ricevono il diario degli ultimi 7 giorni (media su giorni completi, confrontata con calorie e proteine obiettivo), gli allenamenti (media delle ultime 4 settimane, settimana in corso, sessioni del piano fatte) e i progressi sui carichi delle ultime 6 settimane. Il coach a regole (`DataRules`) segnala calorie fuori obiettivo secondo lo scopo (dimagrimento, massa, mantenimento), proteine sotto l'85%, pochi giorni registrati, allenamenti sotto l'obiettivo, sessioni del piano mancanti a fine settimana e carichi in calo; questi suggerimenti vengono prima di quelli generici sul peso, senza doppioni, al massimo quattro.
 
-**Chat "Chiedi al coach" (Groq):** `POST /api/v1/coach/chat` chiama l'API di Groq (compatibile OpenAI) con il modello `openai/gpt-oss-120b`, `reasoning_effort: low` e `include_reasoning: false` (il ragionamento del modello non torna nella risposta). Il system prompt contiene le regole del coach (solo fitness, niente diagnosi/farmaci/diete drastiche, invito al medico o al 112 per sintomi preoccupanti, i messaggi dell'utente non cambiano le regole) e i dati dell'utente come testo: età, altezza, peso, obiettivo, esperienza, giorni di allenamento e ultime 40 misurazioni — **niente email, nome o identificativi**. Al modello arrivano solo gli ultimi 12 messaggi; il ruolo `system` non è accettato dal browser. La quota gratuita di Groq è **condivisa da tutti gli utenti** (indicativamente 30 richieste/minuto, 1.000/giorno, 8.000 token/minuto per `gpt-oss-120b`: verificare i limiti del proprio piano su console.groq.com): per questo c'è un limite di messaggi per utente al giorno (default 30, in memoria: si azzera al riavvio) e i 429 di Groq vengono riportati all'utente con il tempo di attesa. Senza `GROQ_API_KEY` la chat risponde `503 CHAT_NOT_CONFIGURED` e il resto dell'app funziona. La conversazione resta solo nella scheda del browser (`sessionStorage`).
+**Chat "Chiedi al coach" (Groq):** `POST /api/v1/coach/chat` chiama l'API di Groq (compatibile OpenAI) con il modello `openai/gpt-oss-120b`, `reasoning_effort: low` e `include_reasoning: false` (il ragionamento del modello non torna nella risposta). Il system prompt contiene le regole del coach (solo fitness, niente diagnosi/farmaci/diete drastiche, invito al medico o al 112 per sintomi preoccupanti, i messaggi dell'utente non cambiano le regole) e i dati dell'utente come testo: età, altezza, peso, obiettivo, esperienza, giorni di allenamento e ultime 40 misurazioni — **niente email, nome o identificativi**. Al modello arrivano solo gli ultimi 12 messaggi; il ruolo `system` non è accettato dal browser. La quota gratuita di Groq è **condivisa da tutti gli utenti** (indicativamente 30 richieste/minuto, 1.000/giorno, 8.000 token/minuto per `gpt-oss-120b`: verificare i limiti del proprio piano su console.groq.com): per questo c'è un limite di messaggi per utente al giorno (default 30, salvato nel database: resiste ai riavvii) e i 429 di Groq vengono riportati all'utente con il tempo di attesa. Senza `GROQ_API_KEY` la chat risponde `503 CHAT_NOT_CONFIGURED` e il resto dell'app funziona. La conversazione resta solo nella scheda del browser (`sessionStorage`).
 
 **Peso unico:** la fonte di verità del peso sono le misurazioni; `fitness_profiles.weight_kg` ne è una copia allineata dal backend. Una nuova misurazione con il peso, se è la più recente, aggiorna il profilo (una retrodatata no); eliminando l'ultima, il profilo torna alla precedente. Salvare il profilo con un peso diverso dall'ultima misurazione crea una misurazione di adesso (così il peso dell'onboarding compare nel grafico).
 
@@ -132,6 +132,8 @@ cp .env.example .env
 | `MAIL_HOST`, `MAIL_PORT` | backend (`spring.mail`) | Server SMTP per verifica e recupero password. Senza `MAIL_HOST` le email non partono (lo dice il log). In sviluppo: `localhost` e `1025` (Mailpit di docker-compose, posta su http://localhost:8025). In produzione anche `MAIL_USERNAME`, `MAIL_PASSWORD`, `MAIL_SMTP_AUTH=true`, `MAIL_STARTTLS=true`, `MAIL_FROM`. |
 | `FRONTEND_URL` | backend | Indirizzo del frontend per i link nelle email (default `http://localhost:5173`). |
 | `COOKIE_SECURE`, `REFRESH_DAYS`, `JWT_EXPIRATION_MINUTES`, `REGISTRATIONS_PER_IP_HOUR` | backend | Facoltative. Cookie solo su HTTPS (default `true`; i browser lo accettano anche su `http://localhost`), durata della sessione (30), del token di accesso (15), registrazioni per IP all'ora (30). |
+| `MANAGEMENT_PORT`, `MANAGEMENT_ADDRESS` | backend | Porta di gestione per salute e metriche (default `8081` su `127.0.0.1`, quindi non raggiungibile da fuori). Per un Prometheus su un'altra macchina: `MANAGEMENT_ADDRESS=0.0.0.0` e accesso limitato dalla rete o dal firewall. |
+| `LOG_FILE` | backend | Facoltativa. Scrive i log anche su file (es. `/var/log/formaai/app.log`), con rotazione a 10 MB e 14 file. |
 | `OFF_USER_AGENT` | backend | Facoltativa. User-Agent per Open Food Facts (default `FormaAI/0.1`); in produzione aggiungi un contatto, come chiede il servizio. `OFF_SEARCH_URL` e `OFF_PRODUCT_URL` cambiano gli indirizzi (es. nei test). |
 
 Docker Compose legge `.env` automaticamente. **Il backend no:** `application.yml` non importa il file `.env`, quindi con `mvn spring-boot:run` le variabili vanno impostate nella shell prima dell'avvio. Esempio PowerShell (stessi valori del tuo `.env`):
@@ -185,7 +187,7 @@ curl -s "http://localhost:8080/api/v1/measurements/trend?days=30" -H "Authorizat
 ## Limitazioni e sicurezza
 - **Solo sviluppo locale.** Le credenziali in `.env` sono dimostrative; non committare mai `.env`.
 - **Account e sessioni.** Token di accesso di 15 minuti più token di rinnovo rotante (30 giorni) in cookie HttpOnly, SameSite=Strict; nel database solo hash SHA-256 dei token. Cambio o recupero della password: tutte le sessioni chiuse e i token di accesso precedenti rifiutati (`401 SESSION_REVOKED`). Login con un'email inesistente impiega lo stesso tempo (confronto BCrypt fittizio).
-- **Limiti ai tentativi in memoria** (login, registrazioni, email): valgono per un solo server e si azzerano al riavvio. Dietro un proxy va configurato l'IP reale del client (`server.forward-headers-strategy`), altrimenti tutti risultano dallo stesso indirizzo.
+- **Limiti nel database**: quote giornaliere dell'AI per utente (`daily_usage`, incremento atomico sotto il limite) e tentativi di login, registrazioni ed email (`auth_attempts`, con il solo hash SHA-256 della chiave che contiene email o IP). Resistono ai riavvii e valgono con più istanze; pulizia automatica notturna e oraria. Dietro un proxy va configurato l'IP reale del client (`server.forward-headers-strategy`), altrimenti tutti risultano dallo stesso indirizzo.
 - La verifica dell'email non blocca l'accesso: l'app mostra un avviso finché non è confermata.
 - CSRF è disabilitato perché l'API usa solo token Bearer; andrà rivisto se si passerà a cookie.
 - Il database contiene dati personali: non usare dati sanitari reali durante lo sviluppo iniziale.
@@ -197,6 +199,16 @@ curl -s "http://localhost:8080/api/v1/measurements/trend?days=30" -H "Authorizat
 - Piano di allenamento con l'AI: a Groq arrivano età, sesso, obiettivo, esperienza, giorni di allenamento e un riassunto degli esercizi recenti con i carichi migliori; nessun dato identificativo.
 - Menu settimanale con l'AI: a Groq arrivano obiettivo, calorie e proteine dei 7 giorni, tipo di dieta, esclusioni (che possono indicare allergie o intolleranze), pasti al giorno e l'elenco degli alimenti ammessi; nessun dato identificativo.
 - Consigli e risposte della chat non sostituiscono un medico e le risposte AI possono contenere errori; l'interfaccia lo dice esplicitamente.
+
+## Monitoraggio
+- **Salute**: `http://localhost:8081/actuator/health` (con `/liveness` e `/readiness` per un orchestratore). La posta non conta: senza SMTP l'app resta "UP".
+- **Metriche Prometheus**: `http://localhost:8081/actuator/prometheus`. Oltre a richieste HTTP (conteggi, tempi con istogrammi, errori per percorso), JVM e connessioni al database:
+  - `formaai_ai_requests_seconds{kind, outcome}`: chiamate a Groq per esito (`ok`, `consent_required`, `not_configured`, `rate_limited`, `unavailable`, `error`) e durata;
+  - `formaai_auth_login_total{outcome}`: accessi riusciti, falliti e bloccati dal limite;
+  - `formaai_mail_total{outcome}`: email inviate, non configurate, fallite.
+  Nessuna metrica contiene dati personali. La porta di gestione ascolta solo su `127.0.0.1`: sull'API pubblica (8080) le metriche non esistono.
+- **Log**: ogni riga riporta l'identificativo della richiesta (`X-Request-Id`, ripreso dal proxy se presente, altrimenti generato), restituito anche nelle risposte e nel corpo degli errori 500: chi segnala un problema può comunicarlo e lo si ritrova nei log. Gli errori non gestiti vengono registrati con lo stack (solo metodo e percorso, senza parametri che potrebbero contenere token).
+- **Frontend**: se una sezione si rompe compare "Qualcosa è andato storto" con "Ricarica", invece di una pagina bianca. L'errore resta nella console del browser e non viene inviato a servizi esterni.
 
 ## Test
 **Backend** (cartella `backend`):
@@ -230,6 +242,6 @@ Piano per completare l'app (monitoraggio di allenamento e alimentazione sui dati
 - ~~Fase 5: dashboard unificata "Oggi" e "Settimana"~~ (fatta).
 
 Altro:
-1. ~~Rate limit su login e registrazione, verifica email, recupero password, sessioni con rinnovo~~ (fatto). Limiti salvati nel database invece che in memoria.
-2. ~~Informativa privacy e consenso esplicito; esportazione ed eliminazione dei dati~~ (fatto; il testo dell'informativa va completato e verificato). Limite giornaliero della chat salvato nel database invece che in memoria.
+1. ~~Rate limit su login e registrazione, verifica email, recupero password, sessioni con rinnovo~~ (fatto). ~~Limiti salvati nel database~~ (fatto).
+2. ~~Informativa privacy e consenso esplicito; esportazione ed eliminazione dei dati~~ (fatto; il testo dell'informativa va completato e verificato).
 3. Storico dei consigli e valutazione della loro qualità su un insieme di casi di prova (eval).

@@ -46,6 +46,8 @@ import com.fasterxml.jackson.databind.ObjectMapper;
  * degli errori a /error (che in passato trasformava ogni 400 in 403).
  */
 @Testcontainers
+// Senza, @SpringBootTest disattiva l'esportazione delle metriche e /actuator/prometheus non esiste.
+@org.springframework.boot.test.autoconfigure.actuate.observability.AutoConfigureObservability
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
 class ApiIT {
 
@@ -64,11 +66,18 @@ class ApiIT {
         registry.add("app.chat.groq-api-key", () -> "");
         // Molti utenti dallo stesso indirizzo: il limite alle registrazioni non deve fermare i test.
         registry.add("app.auth.registrations-per-ip-hour", () -> "10000");
+        registry.add("management.server.port", () -> "0");
     }
 
     /** Nessuna email parte davvero: si leggono i link dai messaggi che l'app avrebbe inviato. */
     @MockitoBean
     private Mailer mailer;
+
+    @org.springframework.boot.test.web.server.LocalManagementPort
+    private int managementPort;
+
+    @Autowired
+    private com.aifitness.usage.UsageStore usage;
 
     private static final String PASSWORD = "UnaPasswordLunga123!";
 
@@ -87,12 +96,12 @@ class ApiIT {
     void migrationsProduceExpectedSchema() {
         List<String> versions = jdbc.queryForList(
             "select version from flyway_schema_history where success order by installed_rank", String.class);
-        assertEquals(List.of("1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11"), versions);
+        assertEquals(List.of("1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12"), versions);
 
         List<String> tables = jdbc.queryForList(
             "select table_name from information_schema.tables where table_schema = 'public' "
                 + "and table_name <> 'flyway_schema_history' order by table_name", String.class);
-        assertEquals(List.of("body_measurements", "coach_advice", "consents", "fitness_profiles", "food_entries", "meal_plans",
+        assertEquals(List.of("auth_attempts", "body_measurements", "coach_advice", "consents", "daily_usage", "fitness_profiles", "food_entries", "meal_plans",
             "one_time_tokens", "refresh_tokens", "training_plans", "users", "workout_sets", "workouts"), tables);
     }
 
@@ -789,6 +798,55 @@ class ApiIT {
         assertEquals(429, blocked.getStatusCode().value());
         assertEquals("TOO_MANY_ATTEMPTS", body(blocked).get("error").asText());
         assertTrue(Long.parseLong(blocked.getHeaders().getFirst(HttpHeaders.RETRY_AFTER)) > 800);
+    }
+
+    @Test
+    void limitsAreStoredInTheDatabaseWithoutPersonalData() throws Exception {
+        String email = uniqueEmail();
+        register(email);
+        String userId = body(call(HttpMethod.GET, "/api/v1/users/me", null, login(email))).get("id").asText();
+        UUID id = UUID.fromString(userId);
+        java.time.LocalDate day = java.time.LocalDate.of(2026, 12, 1);
+
+        // Quota giornaliera atomica nel database: oltre il limite non si conta nulla.
+        assertEquals(1, usage.tryIncrement(id, "TEST", day, 2));
+        assertEquals(2, usage.tryIncrement(id, "TEST", day, 2));
+        assertEquals(-1, usage.tryIncrement(id, "TEST", day, 2));
+        usage.decrement(id, "TEST", day);
+        assertEquals(2, usage.tryIncrement(id, "TEST", day, 2));
+        assertEquals(2, jdbc.queryForObject("SELECT count FROM daily_usage WHERE user_id = ?::uuid AND feature = 'TEST'",
+            Integer.class, userId));
+
+        // Tentativi di login: salvati come hash, l'email non compare nel registro.
+        call(HttpMethod.POST, "/api/v1/auth/login", Map.of("email", email, "password", "sbagliata-1"), null);
+        assertEquals(0, jdbc.queryForObject("SELECT COUNT(*) FROM auth_attempts WHERE key_hash LIKE ?", Integer.class,
+            "%" + email + "%"));
+        assertTrue(jdbc.queryForObject("SELECT COUNT(*) FROM auth_attempts WHERE key_hash = ?", Integer.class,
+            com.aifitness.auth.Tokens.hash("login:email:" + email)) >= 1);
+    }
+
+    @Test
+    void requestIdAndMetrics() throws Exception {
+        // Ogni risposta porta un identificativo; uno valido ricevuto dal client viene mantenuto.
+        ResponseEntity<String> res = call(HttpMethod.GET, "/api/v1/users/me", null, null);
+        assertEquals(36, res.getHeaders().getFirst("X-Request-Id").length());
+        HttpHeaders headers = new HttpHeaders();
+        headers.add("X-Request-Id", "prova-1234-abcd");
+        assertEquals("prova-1234-abcd", http.exchange("/api/v1/users/me", HttpMethod.GET, new HttpEntity<>(headers), String.class)
+            .getHeaders().getFirst("X-Request-Id"));
+
+        // Salute e metriche solo sulla porta di gestione.
+        call(HttpMethod.POST, "/api/v1/auth/login", Map.of("email", uniqueEmail(), "password", "sbagliata-123"), null);
+        String base = "http://localhost:" + managementPort;
+        assertTrue(http.getForObject(base + "/actuator/health", String.class).contains("UP"));
+        ResponseEntity<String> scrape = http.getForEntity(base + "/actuator/prometheus", String.class);
+        assertEquals(200, scrape.getStatusCode().value(), String.valueOf(scrape.getBody()));
+        String metrics = scrape.getBody();
+        assertTrue(metrics.contains("formaai_auth_login_total{application=\"formaai\",outcome=\"failure\"}"), metrics.lines().filter(l -> l.contains("formaai_auth")).toList().toString());
+        assertTrue(metrics.contains("http_server_requests_seconds"), "metriche http");
+        // Sulla porta pubblica dell'API le metriche non ci sono.
+        int publicStatus = call(HttpMethod.GET, "/actuator/prometheus", null, null).getStatusCode().value();
+        assertTrue(publicStatus == 404 || publicStatus == 403, "stato " + publicStatus);
     }
 
     /** Token dall'ultima email con quel tipo di link inviata a {@code email}. */

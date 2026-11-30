@@ -12,6 +12,7 @@ import org.springframework.stereotype.Component;
 import com.aifitness.chat.ChatMessage;
 import com.aifitness.chat.ChatModel;
 import com.aifitness.chat.GroqChatModel;
+import com.aifitness.observability.AppMetrics;
 
 /**
  * Il {@link ChatModel} usato da tutta l'app: inoltra a Groq solo se l'utente della richiesta ha dato il consenso
@@ -34,20 +35,43 @@ public class ConsentGuardedChatModel implements ChatModel {
 
     @Override
     public String reply(String system, List<ChatMessage> messages) {
-        check();
-        return delegate.reply(system, messages);
+        return call("chat", () -> delegate.reply(system, messages));
     }
 
     @Override
     public String replyJson(String system, String user) {
-        check();
-        return delegate.replyJson(system, user);
+        return call("json", () -> delegate.replyJson(system, user));
     }
 
     @Override
     public String replyJson(String system, String user, int maxCompletionTokens) {
-        check();
-        return delegate.replyJson(system, user, maxCompletionTokens);
+        return call("json", () -> delegate.replyJson(system, user, maxCompletionTokens));
+    }
+
+    /** Controlla il consenso, poi chiama il modello registrando esito e durata (metrica formaai.ai.requests). */
+    private String call(String kind, java.util.function.Supplier<String> request) {
+        long start = System.nanoTime();
+        String outcome = "error";
+        try {
+            check();
+            String result = request.get();
+            outcome = "ok";
+            return result;
+        } catch (ChatModel.ConsentRequiredException e) {
+            outcome = "consent_required";
+            throw e;
+        } catch (ChatModel.NotConfiguredException e) {
+            outcome = "not_configured";
+            throw e;
+        } catch (ChatModel.RateLimitedException e) {
+            outcome = "rate_limited";
+            throw e;
+        } catch (ChatModel.UnavailableException e) {
+            outcome = "unavailable";
+            throw e;
+        } finally {
+            AppMetrics.ai(kind, outcome, java.time.Duration.ofNanos(System.nanoTime() - start));
+        }
     }
 
     private void check() {

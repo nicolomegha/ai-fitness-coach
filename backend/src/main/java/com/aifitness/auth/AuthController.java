@@ -18,6 +18,7 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
+import com.aifitness.observability.AppMetrics;
 import com.aifitness.privacy.ConsentService;
 
 import jakarta.servlet.http.HttpServletRequest;
@@ -119,16 +120,23 @@ public class AuthController {
     public ResponseEntity<?> login(@RequestBody LoginRequest req, HttpServletRequest http) {
         String emailKey = "login:email:" + AuthService.normalize(req.email());
         String ipKey = "login:ip:" + http.getRemoteAddr();
-        check(emailKey, LOGIN_FAILURES_PER_EMAIL, LOGIN_WINDOW);
-        check(ipKey, LOGIN_FAILURES_PER_IP, LOGIN_WINDOW);
+        try {
+            check(emailKey, LOGIN_FAILURES_PER_EMAIL, LOGIN_WINDOW);
+            check(ipKey, LOGIN_FAILURES_PER_IP, LOGIN_WINDOW);
+        } catch (AttemptLimiter.TooManyAttemptsException e) {
+            AppMetrics.login("blocked");
+            throw e;
+        }
 
         var user = authService.authenticate(req.email(), req.password());
         if (user.isEmpty()) {
             limiter.record(emailKey, LOGIN_WINDOW);
             limiter.record(ipKey, LOGIN_WINDOW);
+            AppMetrics.login("failure");
             return ResponseEntity.status(HttpStatus.UNAUTHORIZED).body(Map.of("error", "INVALID_CREDENTIALS"));
         }
         limiter.reset(emailKey);
+        AppMetrics.login("success");
         return withSession(sessions.open(user.get()));
     }
 
