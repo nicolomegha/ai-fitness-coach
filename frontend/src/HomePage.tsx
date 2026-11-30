@@ -288,7 +288,7 @@ function CoachTip({ data, onOpen }: { data: Overview; onOpen: () => void }) {
       )}
       <div className="coach-actions">
         <button type="button" className="secondary compact" onClick={onOpen}>
-          <ArrowRight size={15} /> {c ? 'Tutti i consigli e la chat' : 'Chiedi un consiglio'}
+          <ArrowRight size={15} /> {c ? 'Tutti i consigli' : 'Chiedi un consiglio'}
         </button>
       </div>
     </section>

@@ -79,9 +79,23 @@ test('percorso completo: registrazione, onboarding, misurazioni, uscita', async 
 
   await page.getByRole('navigation', { name: 'Sezioni' }).getByRole('button', { name: 'Progressi' }).click();
   await expect(page.getByRole('heading', { name: 'I tuoi progressi' })).toBeVisible();
-  // Scheda consiglio e chat presenti (la chat non la usiamo: con una chiave Groq consumerebbe la quota).
   await expect(page.getByRole('region', { name: 'Il tuo coach' })).toContainText('pasti e allenamenti');
-  await expect(page.getByRole('region', { name: 'Chiedi al coach' }).getByLabel('Scrivi al coach')).toBeVisible();
+
+  // Chat a comparsa dal pulsante in basso a destra (non inviamo messaggi: con una chiave Groq consumerebbe la quota).
+  await page.getByRole('button', { name: 'Chiedi al coach' }).click();
+  const chat = page.getByRole('dialog', { name: 'Chat con il coach' });
+  await expect(chat.getByLabel('Scrivi al coach')).toBeFocused();
+  await chat.getByLabel('Scrivi al coach').fill('bozza');
+  await expectNoHorizontalOverflow(page);
+  await page.keyboard.press('Escape');
+  await expect(chat).toBeHidden();
+  // La bozza resta riaprendo la chat da un'altra sezione.
+  await page.getByRole('navigation', { name: 'Sezioni' }).getByRole('button', { name: 'Allenamenti' }).click();
+  await page.getByRole('button', { name: 'Chiedi al coach' }).click();
+  await expect(chat.getByLabel('Scrivi al coach')).toHaveValue('bozza');
+  await chat.getByRole('button', { name: 'Chiudi la chat' }).click();
+  await expect(chat).toBeHidden();
+  await page.getByRole('navigation', { name: 'Sezioni' }).getByRole('button', { name: 'Progressi' }).click();
 
   // Obiettivi giornalieri calcolati dal profilo (uomo, 80 kg, sedentario, 3 allenamenti, dimagrimento).
   const targets = page.getByRole('region', { name: 'Obiettivi giornalieri' });

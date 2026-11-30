@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { MessageCircle, Send, Trash2 } from 'lucide-react';
+import { MessageCircle, Send, Trash2, X } from 'lucide-react';
 import type { Session } from './auth';
 import { ChatText } from './ChatText';
 import { MAX_MESSAGE_LENGTH, chatErrorOf, sendChat, type ChatMessage } from './chat';
@@ -7,6 +7,10 @@ import { MAX_MESSAGE_LENGTH, chatErrorOf, sendChat, type ChatMessage } from './c
 type Props = {
   session: Session;
   onUnauthorized: () => void;
+  /** Se presente mostra il pulsante di chiusura (chat nel pannello a comparsa). */
+  onClose?: () => void;
+  /** Il pannello è visibile: quando diventa true il cursore va nel campo di testo. */
+  open?: boolean;
 };
 
 const SUGGESTIONS = [
@@ -35,13 +39,18 @@ function minutesText(seconds: number) {
   return minutes < 90 ? `${minutes} minuti` : `${Math.round(minutes / 60)} ore`;
 }
 
-export function CoachChat({ session, onUnauthorized }: Props) {
+export function CoachChat({ session, onUnauthorized, onClose, open = true }: Props) {
   const [messages, setMessages] = useState<ChatMessage[]>(() => loadConversation(session.id));
   const [draft, setDraft] = useState('');
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState<{ kind: 'info' | 'error'; text: string } | null>(null);
   const [remaining, setRemaining] = useState<number | null>(null);
   const logRef = useRef<HTMLDivElement>(null);
+  const inputRef = useRef<HTMLTextAreaElement>(null);
+
+  useEffect(() => {
+    if (open && onClose) inputRef.current?.focus();
+  }, [open, onClose]);
 
   useEffect(() => {
     try {
@@ -105,11 +114,18 @@ export function CoachChat({ session, onUnauthorized }: Props) {
         <h3 id="chat-title">
           <MessageCircle size={18} aria-hidden="true" /> Chiedi al coach
         </h3>
-        {messages.length > 0 && (
-          <button type="button" className="link-button" onClick={clear}>
-            <Trash2 size={14} aria-hidden="true" /> Nuova chat
-          </button>
-        )}
+        <div className="chat-head-actions">
+          {messages.length > 0 && (
+            <button type="button" className="link-button" onClick={clear}>
+              <Trash2 size={14} aria-hidden="true" /> Nuova chat
+            </button>
+          )}
+          {onClose && (
+            <button type="button" className="icon-close" onClick={onClose} aria-label="Chiudi la chat">
+              <X size={18} />
+            </button>
+          )}
+        </div>
       </div>
 
       <div className="chat-log" ref={logRef} role="log" aria-live="polite" aria-label="Conversazione con il coach">
@@ -150,6 +166,7 @@ export function CoachChat({ session, onUnauthorized }: Props) {
         </label>
         <textarea
           id="chat-input"
+          ref={inputRef}
           rows={2}
           maxLength={MAX_MESSAGE_LENGTH}
           value={draft}

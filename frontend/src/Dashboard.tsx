@@ -2,7 +2,6 @@ import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react
 import { Activity, CalendarCheck, Minus, Ruler, Scale, TrendingDown, TrendingUp } from 'lucide-react';
 import { statusOf, type Session } from './auth';
 import { CoachCard } from './CoachCard';
-import { CoachChat } from './CoachChat';
 import { MeasurementForm } from './MeasurementForm';
 import { MeasurementHistory } from './MeasurementHistory';
 import { TargetsCard } from './TargetsCard';
@@ -166,7 +165,6 @@ export function Dashboard({ session, onUnauthorized, children, dataVersion = 0, 
 
         <TargetsCard session={session} onUnauthorized={onUnauthorized} dataVersion={dataVersion} />
         <CoachCard session={session} onUnauthorized={onUnauthorized} />
-        <CoachChat session={session} onUnauthorized={onUnauthorized} />
 
         <section className="card" aria-labelledby="chart-title">
           <div className="card-head">

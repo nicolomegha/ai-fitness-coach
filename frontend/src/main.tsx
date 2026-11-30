@@ -4,6 +4,7 @@ import { Activity, ShieldCheck, Dumbbell, ChartNoAxesCombined, House, Utensils }
 import { AuthPanel } from './AuthPanel';
 import { ProfilePage } from './ProfilePage';
 import { UserMenu } from './UserMenu';
+import { ChatLauncher } from './ChatLauncher';
 import { Dashboard } from './Dashboard';
 import { HomePage, type View } from './HomePage';
 import { NutritionPage } from './NutritionPage';
@@ -125,6 +126,8 @@ function App() {
               onDataChange={handleDataChange}
             />
           )}
+          {/* Chat con il coach a comparsa, disponibile in ogni sezione. La chiave la azzera cambiando utente. */}
+          <ChatLauncher key={session.id} session={session} onUnauthorized={handleUnauthorized} />
         </>
       ) : (
       <main>

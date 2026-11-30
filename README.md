@@ -55,6 +55,8 @@ Ogni riga salva i valori della porzione mangiata, così i totali restano corrett
 
 **Profilo — menu utente in alto a destra:** l'icona apre un menu (email dell'account, "Il tuo profilo", "Esci"; Esc, frecce e clic fuori per usarlo da tastiera). La pagina "Il tuo profilo" mostra i dati salvati, permette di modificarli (o di compilarli la prima volta) e affianca gli obiettivi giornalieri che ne derivano e l'account con il pulsante per uscire. Il profilo non occupa più la colonna laterale delle altre sezioni.
 
+**Chat con il coach — in ogni pagina:** il pulsante "Chiedi al coach" in basso a destra apre la chat in un pannello sopra la pagina (a schermo intero su mobile), senza cambiare sezione; si chiude con la X o con Esc e il focus torna al pulsante. Il pannello resta in memoria quando è chiuso: conversazione, bozza e risposte in arrivo non si perdono cambiando sezione.
+
 **Allenamenti — sezione "Allenamenti":**
 - *Questa settimana*: allenamenti fatti rispetto ai giorni del profilo e sessioni del piano già svolte, ognuna con "Inizia".
 - *Registra allenamento*: esercizi dal catalogo interno (circa 55, `backend/src/main/resources/training/exercises.csv`) o personalizzati; serie con ripetizioni e kg, oppure minuti e km per il cardio (secondi per plank e simili). Partendo da una sessione del piano, esercizi e numero di serie sono già pronti.
