@@ -8,8 +8,15 @@ Monorepo iniziale per web app fitness. Non è pronto per produzione.
 | Metodo | Path | Autenticazione | Note |
 |---|---|---|---|
 | `POST` | `/api/v1/auth/register` | No | Body `{email, password, healthDataConsent, aiConsent?}` (password 12–128 caratteri; `healthDataConsent` deve essere `true`, `aiConsent` facoltativo). Registra i due consensi. `201` con `{id, email}`; `409` con `{"error":"EMAIL_ALREADY_REGISTERED"}`; `400` senza consenso. |
-| `POST` | `/api/v1/auth/login` | No | Body `{email, password}`. `200` con `{id, email, accessToken, tokenType:"Bearer"}`; `401` con `{"error":"INVALID_CREDENTIALS"}`. |
-| `GET` | `/api/v1/users/me` | Sì (Bearer) | Restituisce `{id, email}` letti dal token. |
+| `POST` | `/api/v1/auth/login` | No | Body `{email, password}`. `200` con `{id, email, accessToken, tokenType:"Bearer", emailVerified}` e il cookie di rinnovo `formaai_refresh` (HttpOnly, SameSite=Strict, `Path=/api/v1/auth`, 30 giorni); `401 INVALID_CREDENTIALS`; `429 TOO_MANY_ATTEMPTS` con `retryAfterSeconds` dopo 5 errori in 15 minuti per email (o 20 per IP). |
+| `POST` | `/api/v1/auth/refresh` | Cookie | Nuovo token di accesso (15 minuti) e nuovo cookie: il token di rinnovo ruota a ogni uso. Un token già usato chiude tutte le sessioni nate dallo stesso login. `401 INVALID_REFRESH`. |
+| `POST` | `/api/v1/auth/logout` | Cookie | Revoca la sessione di questo dispositivo e cancella il cookie. `204`. |
+| `POST` | `/api/v1/auth/verify-email` | No | `{token}` dal link `?verify=` ricevuto per email (vale 48 ore, una volta). `204`; `400 INVALID_TOKEN`. |
+| `POST` | `/api/v1/auth/password/forgot` | No | `{email}`: invia il link `?reset=` (30 minuti, una volta). Risponde sempre `202`, anche per email non registrate. Max 3 richieste/ora per email, 10 per IP. |
+| `POST` | `/api/v1/auth/password/reset` | No | `{token, password}`: nuova password, conferma l'email, chiude tutte le sessioni. `204`; `400 INVALID_TOKEN`. |
+| `GET` | `/api/v1/users/me` | Sì (Bearer) | `{id, email, emailVerified}`. |
+| `POST` | `/api/v1/users/me/password` | Sì (Bearer) | `{currentPassword, newPassword}`: chiude le altre sessioni e restituisce token e cookie nuovi per questa. `403 WRONG_PASSWORD`; `429` dopo 5 errori. |
+| `POST` | `/api/v1/users/me/verification` | Sì (Bearer) | Invia di nuovo il link di conferma. `202`; `409 ALREADY_VERIFIED`; `503` se l'email non è partita. |
 | `GET` | `/api/v1/users/me/consents` | Sì (Bearer) | `{currentVersion, healthData, ai}`: per ciascun consenso `granted`, `upToDate` (riferito all'informativa in vigore), `version`, `at`. |
 | `POST` | `/api/v1/users/me/consents` | Sì (Bearer) | `{type: HEALTH_DATA \| AI_PROCESSING, granted}`: registra una nuova scelta (le precedenti restano nel registro) e restituisce lo stato. |
 | `GET` | `/api/v1/users/me/export` | Sì (Bearer) | Tutti i dati dell'utente in JSON da scaricare (`formaai-dati-AAAA-MM-GG.json`): account, profilo, misure, diario, allenamenti, piani, menu, consigli, storico dei consensi. |
@@ -122,6 +129,9 @@ cp .env.example .env
 | `PLAN_DAILY_LIMIT_PER_USER` | backend | Facoltativa. Piani di allenamento generati con l'AI per utente al giorno (default `5`; il piano a regole non ha limiti). |
 | `MEAL_PLAN_DAILY_LIMIT_PER_USER` | backend | Facoltativa. Menu settimanali generati con l'AI per utente al giorno (default `3`; oltre si usa il menu a regole). |
 | `PRIVACY_POLICY_VERSION` | backend (`app.privacy.policy-version`) | Facoltativa. Versione dell'informativa in vigore (default `2026-12-01`); cambiandola si richiede di nuovo il consenso a tutti. Va aggiornata insieme a `POLICY_VERSION` in `frontend/src/PrivacyPolicy.tsx`. |
+| `MAIL_HOST`, `MAIL_PORT` | backend (`spring.mail`) | Server SMTP per verifica e recupero password. Senza `MAIL_HOST` le email non partono (lo dice il log). In sviluppo: `localhost` e `1025` (Mailpit di docker-compose, posta su http://localhost:8025). In produzione anche `MAIL_USERNAME`, `MAIL_PASSWORD`, `MAIL_SMTP_AUTH=true`, `MAIL_STARTTLS=true`, `MAIL_FROM`. |
+| `FRONTEND_URL` | backend | Indirizzo del frontend per i link nelle email (default `http://localhost:5173`). |
+| `COOKIE_SECURE`, `REFRESH_DAYS`, `JWT_EXPIRATION_MINUTES`, `REGISTRATIONS_PER_IP_HOUR` | backend | Facoltative. Cookie solo su HTTPS (default `true`; i browser lo accettano anche su `http://localhost`), durata della sessione (30), del token di accesso (15), registrazioni per IP all'ora (30). |
 | `OFF_USER_AGENT` | backend | Facoltativa. User-Agent per Open Food Facts (default `FormaAI/0.1`); in produzione aggiungi un contatto, come chiede il servizio. `OFF_SEARCH_URL` e `OFF_PRODUCT_URL` cambiano gli indirizzi (es. nei test). |
 
 Docker Compose legge `.env` automaticamente. **Il backend no:** `application.yml` non importa il file `.env`, quindi con `mvn spring-boot:run` le variabili vanno impostate nella shell prima dell'avvio. Esempio PowerShell (stessi valori del tuo `.env`):
@@ -136,6 +146,7 @@ Terminale 1, nella root (con `.env` presente):
 ```bash
 docker compose up -d
 ```
+Avvia PostgreSQL e Mailpit (finto server di posta: le email di verifica e recupero password si leggono su http://localhost:8025).
 Terminale 2 (con `DB_PASSWORD` e `JWT_SECRET` impostate come sopra):
 ```bash
 cd backend
@@ -173,8 +184,9 @@ curl -s "http://localhost:8080/api/v1/measurements/trend?days=30" -H "Authorizat
 
 ## Limitazioni e sicurezza
 - **Solo sviluppo locale.** Le credenziali in `.env` sono dimostrative; non committare mai `.env`.
-- Registrazione senza verifica email, rate limit o controllo race condition personalizzato; login senza rate limit né blocco dopo tentativi falliti: non esporre su Internet.
-- JWT stateless senza revoca, logout o refresh token: un token resta valido fino alla scadenza (60 minuti).
+- **Account e sessioni.** Token di accesso di 15 minuti più token di rinnovo rotante (30 giorni) in cookie HttpOnly, SameSite=Strict; nel database solo hash SHA-256 dei token. Cambio o recupero della password: tutte le sessioni chiuse e i token di accesso precedenti rifiutati (`401 SESSION_REVOKED`). Login con un'email inesistente impiega lo stesso tempo (confronto BCrypt fittizio).
+- **Limiti ai tentativi in memoria** (login, registrazioni, email): valgono per un solo server e si azzerano al riavvio. Dietro un proxy va configurato l'IP reale del client (`server.forward-headers-strategy`), altrimenti tutti risultano dallo stesso indirizzo.
+- La verifica dell'email non blocca l'accesso: l'app mostra un avviso finché non è confermata.
 - CSRF è disabilitato perché l'API usa solo token Bearer; andrà rivisto se si passerà a cookie.
 - Il database contiene dati personali: non usare dati sanitari reali durante lo sviluppo iniziale.
 - **Consensi (GDPR).** Alla registrazione servono il consenso esplicito ai dati relativi alla salute (obbligatorio) e, a parte, quello facoltativo alle funzioni AI. Ogni scelta è una riga del registro `consents` con data e versione dell'informativa. Senza un consenso valido ai dati sulla salute le API dei dati rispondono `403 CONSENT_REQUIRED` (restano disponibili consensi, esportazione ed eliminazione) e l'app mostra la richiesta di consenso: succede anche agli account creati prima e a tutti quando cambia la versione dell'informativa. Senza consenso AI nessun dato va a Groq: un unico controllo (`ConsentGuardedChatModel`) blocca ogni chiamata; chat e stima dei pasti rispondono `403 AI_CONSENT_REQUIRED` (l'app propone di attivarle), piani e menu usano le regole.
@@ -218,6 +230,6 @@ Piano per completare l'app (monitoraggio di allenamento e alimentazione sui dati
 - ~~Fase 5: dashboard unificata "Oggi" e "Settimana"~~ (fatta).
 
 Altro:
-1. Rate limit su login e registrazione, verifica email.
+1. ~~Rate limit su login e registrazione, verifica email, recupero password, sessioni con rinnovo~~ (fatto). Limiti salvati nel database invece che in memoria.
 2. ~~Informativa privacy e consenso esplicito; esportazione ed eliminazione dei dati~~ (fatto; il testo dell'informativa va completato e verificato). Limite giornaliero della chat salvato nel database invece che in memoria.
 3. Storico dei consigli e valutazione della loro qualità su un insieme di casi di prova (eval).
