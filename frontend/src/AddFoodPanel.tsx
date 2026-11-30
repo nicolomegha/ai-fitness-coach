@@ -1,4 +1,5 @@
 import React, { useEffect, useId, useRef, useState } from 'react';
+import { AiConsentPrompt } from './AiConsentPrompt';
 import { ChevronLeft, Loader2, PenLine, Plus, Search, Sparkles, Trash2, X } from 'lucide-react';
 import { statusOf, type Session } from './auth';
 import {
@@ -344,21 +345,25 @@ function AiMode({ session, mealLabel, onSave, onUnauthorized }: ModeProps) {
   const [remaining, setRemaining] = useState<number | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  const [needsAiConsent, setNeedsAiConsent] = useState(false);
   const descId = useId();
 
-  async function estimate(e: React.FormEvent) {
-    e.preventDefault();
+  async function estimate(e?: React.FormEvent) {
+    e?.preventDefault();
     if (description.trim().length < 3) return;
     setBusy(true);
     setError('');
+    setNeedsAiConsent(false);
     try {
       const res = await estimateMeal(session.token, description.trim());
       setItems(toEditable(res.items));
       setRemaining(res.remainingToday);
       if (res.items.length === 0) setError('Non ho riconosciuto alimenti nella descrizione. Prova a riscriverla.');
     } catch (err) {
+      const apiError = apiErrorOf(err);
       if (statusOf(err) === 401) onUnauthorized();
-      else setError(nutritionErrorText(apiErrorOf(err)));
+      else if (apiError.code === 'AI_CONSENT_REQUIRED') setNeedsAiConsent(true);
+      else setError(nutritionErrorText(apiError));
     } finally {
       setBusy(false);
     }
@@ -412,6 +417,15 @@ function AiMode({ session, mealLabel, onSave, onUnauthorized }: ModeProps) {
           {busy && !items ? 'Stimo…' : items ? 'Stima di nuovo' : 'Stima con AI'}
         </button>
       </form>
+
+      {needsAiConsent && (
+        <AiConsentPrompt
+          session={session}
+          feature="la stima dei pasti"
+          onUnauthorized={onUnauthorized}
+          onGranted={() => void estimate()}
+        />
+      )}
 
       {error && (
         <div role="alert" className="status error">

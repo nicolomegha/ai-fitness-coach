@@ -10,4 +10,6 @@ public interface TrainingPlanRepository extends JpaRepository<TrainingPlan, UUID
     Optional<TrainingPlan> findFirstByUserIdOrderByCreatedAtDesc(UUID userId);
 
     Optional<TrainingPlan> findByIdAndUserId(UUID id, UUID userId);
+
+    java.util.List<TrainingPlan> findByUserIdOrderByCreatedAtAsc(UUID userId);
 }

@@ -5,10 +5,15 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { CoachChat } from './CoachChat';
 import { sendChat } from './chat';
 import { MEAL_PLAN_CHANGED, swapFood } from './mealPlan';
+import { setConsent } from './privacy';
 
 vi.mock('./chat', async importOriginal => ({
   ...(await importOriginal<typeof import('./chat')>()),
   sendChat: vi.fn(),
+}));
+vi.mock('./privacy', async importOriginal => ({
+  ...(await importOriginal<typeof import('./privacy')>()),
+  setConsent: vi.fn(),
 }));
 vi.mock('./mealPlan', async importOriginal => ({
   ...(await importOriginal<typeof import('./mealPlan')>()),
@@ -71,6 +76,25 @@ describe('CoachChat', () => {
     expect(await screen.findByRole('status')).toHaveTextContent('non è ancora attiva');
     expect(screen.getByLabelText('Scrivi al coach')).toHaveValue('Ciao');
     expect(within(screen.getByRole('log')).queryByText('Ciao')).not.toBeInTheDocument();
+  });
+
+  it('senza consenso alle funzioni AI lo chiede e poi invia il messaggio', async () => {
+    vi.mocked(sendChat)
+      .mockRejectedValueOnce(backendError(403, { error: 'AI_CONSENT_REQUIRED' }))
+      .mockResolvedValueOnce({ reply: 'Stai andando bene!', remainingToday: 29 });
+    vi.mocked(setConsent).mockResolvedValue({} as never);
+    render(<CoachChat session={session} onUnauthorized={vi.fn()} />);
+    const user = userEvent.setup();
+
+    await user.type(screen.getByLabelText('Scrivi al coach'), 'Come sto andando?{Enter}');
+    const prompt = await screen.findByRole('group', { name: 'Consenso alle funzioni AI' });
+    expect(screen.getByLabelText('Scrivi al coach')).toHaveValue('Come sto andando?');
+
+    await user.click(within(prompt).getByRole('button', { name: 'Attiva le funzioni AI' }));
+    expect(setConsent).toHaveBeenCalledWith('t', 'AI_PROCESSING', true);
+    expect(await screen.findByText('Stai andando bene!')).toBeInTheDocument();
+    expect(sendChat).toHaveBeenCalledTimes(2);
+    expect(screen.queryByRole('group', { name: 'Consenso alle funzioni AI' })).not.toBeInTheDocument();
   });
 
   it('avvisa quando i messaggi di oggi sono finiti', async () => {

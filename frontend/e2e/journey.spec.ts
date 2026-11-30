@@ -1,3 +1,4 @@
+import * as fs from 'node:fs';
 import { expect, test, type Page } from '@playwright/test';
 
 // Font web bloccati e un font largo forzato (Verdana su Windows, DejaVu Sans su Linux): i controlli
@@ -25,6 +26,8 @@ async function register(page: Page, email: string, password: string) {
   await page.getByRole('tab', { name: 'Registrati' }).click();
   await page.getByLabel('Indirizzo email').fill(email);
   await page.getByLabel('Password', { exact: true }).fill(password);
+  // Consenso obbligatorio ai dati sulla salute; funzioni AI lasciate spente.
+  await page.getByRole('checkbox', { name: /dati relativi alla salute/ }).check();
   await page.getByRole('button', { name: /Crea account/ }).click();
   await expect(page.getByRole('status')).toContainText('Account creato');
 }
@@ -135,7 +138,7 @@ test('percorso completo: registrazione, onboarding, misurazioni, uscita', async 
   await expect(page.getByRole('heading', { name: 'I tuoi progressi' })).toBeVisible();
 
   // Menu utente in alto a destra: profilo (il peso segue le misurazioni) e uscita.
-  await page.getByRole('button', { name: 'Account' }).click();
+  await page.getByRole('button', { name: 'Account', exact: true }).click();
   await expect(page.getByRole('menu')).toContainText(email);
   await page.getByRole('menuitem', { name: 'Il tuo profilo' }).click();
   await expect(page.locator('.stats').filter({ hasText: 'Peso' })).toContainText('80 kg');
@@ -147,7 +150,7 @@ test('percorso completo: registrazione, onboarding, misurazioni, uscita', async 
   await page.getByRole('button', { name: /Salva modifiche/ }).click();
   await expect(page.locator('.stats').filter({ hasText: 'Altezza' })).toContainText('181 cm');
 
-  await page.getByRole('button', { name: 'Account' }).click();
+  await page.getByRole('button', { name: 'Account', exact: true }).click();
   await page.getByRole('menuitem', { name: 'Esci' }).click();
   await expect(page.getByRole('heading', { name: 'Accedi al tuo account' })).toBeVisible();
 });
@@ -174,12 +177,55 @@ test('nessuno scorrimento orizzontale della pagina, anche con un\'email lunga', 
   await expectNoHorizontalOverflow(page);
 
   // L'email compare nel menu utente e nella pagina profilo: non deve allargare nulla.
-  await page.getByRole('button', { name: 'Account' }).click();
+  await page.getByRole('button', { name: 'Account', exact: true }).click();
   await expect(page.getByRole('menu')).toContainText(email);
   await expectNoHorizontalOverflow(page);
   await page.getByRole('menuitem', { name: 'Il tuo profilo' }).click();
   await expect(page.getByRole('region', { name: 'Account' })).toContainText(email);
   await expectNoHorizontalOverflow(page);
+});
+
+test('privacy: revoca e nuovo consenso, download dei dati, eliminazione dell\'account', async ({ page }) => {
+  const { email, password } = newUser();
+  await page.goto('/');
+  await register(page, email, password);
+  await login(page, password);
+
+  await page.getByRole('button', { name: 'Account', exact: true }).click();
+  await page.getByRole('menuitem', { name: 'Il tuo profilo' }).click();
+  const privacy = page.getByRole('region', { name: 'Privacy e dati' });
+  await expect(privacy.getByRole('switch', { name: /Funzioni AI/ })).not.toBeChecked();
+
+  // Download: un file JSON con i dati dell'account.
+  const downloadPromise = page.waitForEvent('download');
+  await privacy.getByRole('button', { name: /Scarica i miei dati/ }).click();
+  const download = await downloadPromise;
+  expect(download.suggestedFilename()).toMatch(/^formaai-dati-\d{4}-\d{2}-\d{2}\.json$/);
+  const data = JSON.parse(fs.readFileSync((await download.path())!, 'utf8'));
+  expect(data.account.email).toBe(email);
+
+  // Revoca: l'app chiede di nuovo il consenso prima di mostrare i dati.
+  await privacy.getByRole('button', { name: 'Revoca il consenso ai dati sulla salute' }).click();
+  await privacy.getByRole('group', { name: 'Revoca del consenso' }).getByRole('button', { name: 'Revoca' }).click();
+  await expect(page.getByRole('heading', { name: 'Prima di continuare' })).toBeVisible();
+  await expect(page.getByRole('navigation', { name: 'Sezioni' })).toHaveCount(0);
+  await page.getByRole('checkbox', { name: /dati relativi alla salute/ }).check();
+  await page.getByRole('button', { name: 'Continua' }).click();
+  await expect(page.getByRole('region', { name: 'Privacy e dati' })).toBeVisible();
+
+  // Eliminazione: password sbagliata rifiutata, poi l'account sparisce davvero.
+  await privacy.getByRole('button', { name: /Elimina account/ }).click();
+  const form = privacy.getByRole('form', { name: "Eliminazione dell'account" });
+  await form.getByLabel('Conferma con la password').fill('password-sbagliata');
+  await form.getByRole('button', { name: 'Elimina definitivamente' }).click();
+  await expect(privacy.getByRole('alert')).toHaveText('Password non corretta.');
+  await form.getByLabel('Conferma con la password').fill(password);
+  await form.getByRole('button', { name: 'Elimina definitivamente' }).click();
+  await expect(page.getByRole('status')).toHaveText('Account e dati eliminati.');
+
+  await page.getByLabel('Indirizzo email').fill(email);
+  await login(page, password);
+  await expect(page.getByRole('alert')).toHaveText('Email o password non corretti.');
 });
 
 test('diario alimentare: aggiunge un alimento di base, confronta con gli obiettivi ed elimina', async ({ page }) => {

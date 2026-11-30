@@ -46,6 +46,9 @@ class AuthControllerTest {
     @MockitoBean
     private JwtDecoder jwtDecoder;
 
+    @MockitoBean
+    private com.aifitness.privacy.ConsentService consents;
+
     @Test
     void shouldRegisterNewUser() throws Exception {
 
@@ -81,7 +84,8 @@ class AuthControllerTest {
         String requestBody = """
                 {
                   "email": "test@example.com",
-                  "password": "TestPassword2026!"
+                  "password": "TestPassword2026!",
+                  "healthDataConsent": true
                 }
                 """;
 
@@ -96,6 +100,22 @@ class AuthControllerTest {
 
         verify(users).existsByEmail(email);
         verify(users).save(any(User.class));
+        // Consenso ai dati sulla salute registrato; funzioni AI non accettate (campo assente).
+        verify(consents).record(userId, com.aifitness.privacy.ConsentService.HEALTH_DATA, true);
+        verify(consents).record(userId, com.aifitness.privacy.ConsentService.AI_PROCESSING, false);
+    }
+
+    @Test
+    void shouldRejectRegistrationWithoutHealthDataConsent() throws Exception {
+        for (String consent : new String[] {"", ", \"healthDataConsent\": false"}) {
+            mockMvc.perform(
+                    post("/api/v1/auth/register")
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content("{\"email\": \"test@example.com\", \"password\": \"TestPassword2026!\"" + consent + "}")
+            )
+                    .andExpect(status().isBadRequest());
+        }
+        verify(users, never()).save(any(User.class));
     }
 
     @Test
@@ -110,7 +130,8 @@ class AuthControllerTest {
         String requestBody = """
             {
               "email": "test@example.com",
-              "password": "TestPassword2026!"
+              "password": "TestPassword2026!",
+              "healthDataConsent": true
             }
             """;
 
@@ -138,7 +159,8 @@ class AuthControllerTest {
         String requestBody = """
             {
               "email": "email-non-valida",
-              "password": "TestPassword2026!"
+              "password": "TestPassword2026!",
+              "healthDataConsent": true
             }
             """;
 
@@ -158,7 +180,8 @@ class AuthControllerTest {
         String requestBody = """
             {
               "email": "test@example.com",
-              "password": "Short123!"
+              "password": "Short123!",
+              "healthDataConsent": true
             }
             """;
 
@@ -178,7 +201,8 @@ class AuthControllerTest {
         String requestBody = """
             {
               "email": "",
-              "password": "TestPassword2026!"
+              "password": "TestPassword2026!",
+              "healthDataConsent": true
             }
             """;
 
@@ -222,7 +246,8 @@ class AuthControllerTest {
         String requestBody = """
             {
               "email": "test@example.com",
-              "password": "TestPassword2026!"
+              "password": "TestPassword2026!",
+              "healthDataConsent": true
             }
             """;
 
@@ -254,7 +279,8 @@ class AuthControllerTest {
         String requestBody = """
             {
               "email": "test@example.com",
-              "password": "WrongPassword2026!"
+              "password": "WrongPassword2026!",
+              "healthDataConsent": true
             }
             """;
 
@@ -291,7 +317,8 @@ class AuthControllerTest {
         String requestBody = """
             {
               "email": "unknown@example.com",
-              "password": "TestPassword2026!"
+              "password": "TestPassword2026!",
+              "healthDataConsent": true
             }
             """;
 
@@ -322,14 +349,16 @@ class AuthControllerTest {
         String unknownEmailRequest = """
             {
               "email": "unknown@example.com",
-              "password": "TestPassword2026!"
+              "password": "TestPassword2026!",
+              "healthDataConsent": true
             }
             """;
 
         String wrongPasswordRequest = """
             {
               "email": "test@example.com",
-              "password": "WrongPassword2026!"
+              "password": "WrongPassword2026!",
+              "healthDataConsent": true
             }
             """;
 

@@ -19,6 +19,10 @@ server:
 
 # Configurazione JWT
 app:
+  # Versione dell'informativa privacy in vigore (deve coincidere con POLICY_VERSION in frontend/src/PrivacyPolicy.tsx).
+  # Cambiandola, a tutti gli utenti viene chiesto di nuovo il consenso.
+  privacy:
+    policy-version: ${PRIVACY_POLICY_VERSION:2026-12-01}
   jwt:
     secret: ${JWT_SECRET}
     expiration-minutes: 60

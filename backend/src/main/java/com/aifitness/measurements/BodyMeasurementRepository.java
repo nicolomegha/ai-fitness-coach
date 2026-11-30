@@ -21,4 +21,7 @@ public interface BodyMeasurementRepository extends JpaRepository<BodyMeasurement
 
     /** Cerca per id solo tra le misurazioni dell'utente: chi non ne è proprietario non la trova. */
     Optional<BodyMeasurement> findByIdAndUserId(UUID id, UUID userId);
+
+    /** Tutte le misurazioni, per l'esportazione dei dati. */
+    List<BodyMeasurement> findByUserIdOrderByMeasuredAtAsc(UUID userId);
 }

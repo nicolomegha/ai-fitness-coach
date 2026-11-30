@@ -21,6 +21,17 @@ const FALLBACK_TTL_MS = 60 * 60 * 1000;
 
 export const api = axios.create({ baseURL: '/api/v1' });
 
+/** Evento globale: il backend ha rifiutato una richiesta per mancanza del consenso ai dati sulla salute. */
+export const CONSENT_REQUIRED = 'formaai:consent-required';
+
+api.interceptors.response.use(undefined, err => {
+  if (axios.isAxiosError(err) && err.response?.status === 403
+      && (err.response.data as { error?: string } | undefined)?.error === 'CONSENT_REQUIRED') {
+    window.dispatchEvent(new Event(CONSENT_REQUIRED));
+  }
+  return Promise.reject(err);
+});
+
 /** Legge il campo `exp` (secondi) dal payload del JWT, senza verificarne la firma. */
 function readExpiry(token: string): number | null {
   try {
@@ -65,8 +76,9 @@ export function clearSession() {
   }
 }
 
-export async function register(email: string, password: string) {
-  await api.post('/auth/register', { email, password });
+/** @param healthDataConsent obbligatorio (il backend rifiuta la registrazione senza) */
+export async function register(email: string, password: string, healthDataConsent: boolean, aiConsent: boolean) {
+  await api.post('/auth/register', { email, password, healthDataConsent, aiConsent });
 }
 
 export async function login(email: string, password: string): Promise<Session> {

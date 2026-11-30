@@ -31,6 +31,13 @@ public interface ChatModel {
         }
     }
 
+    /**
+     * L'utente non ha dato il consenso alle funzioni AI: nessun dato va inviato al fornitore. Estende
+     * {@link NotConfiguredException}, così chi ha già un piano di riserva a regole lo usa senza altro codice.
+     */
+    class ConsentRequiredException extends NotConfiguredException {
+    }
+
     /** Il fornitore ha applicato un limite (richieste o token): riprovare dopo {@code retryAfterSeconds}. */
     class RateLimitedException extends RuntimeException {
         private final long retryAfterSeconds;

@@ -73,12 +73,12 @@ class ApiIT {
     void migrationsProduceExpectedSchema() {
         List<String> versions = jdbc.queryForList(
             "select version from flyway_schema_history where success order by installed_rank", String.class);
-        assertEquals(List.of("1", "2", "3", "4", "5", "6", "7", "8", "9"), versions);
+        assertEquals(List.of("1", "2", "3", "4", "5", "6", "7", "8", "9", "10"), versions);
 
         List<String> tables = jdbc.queryForList(
             "select table_name from information_schema.tables where table_schema = 'public' "
                 + "and table_name <> 'flyway_schema_history' order by table_name", String.class);
-        assertEquals(List.of("body_measurements", "coach_advice", "fitness_profiles", "food_entries", "meal_plans",
+        assertEquals(List.of("body_measurements", "coach_advice", "consents", "fitness_profiles", "food_entries", "meal_plans",
             "training_plans", "users", "workout_sets", "workouts"), tables);
     }
 
@@ -107,7 +107,7 @@ class ApiIT {
     @Test
     void invalidRegistrationReturns400NotForbidden() {
         ResponseEntity<String> res = call(HttpMethod.POST, "/api/v1/auth/register",
-            Map.of("email", "non-una-email", "password", "corta"), null);
+            Map.of("email", "non-una-email", "password", "corta", "healthDataConsent", true), null);
         assertEquals(400, res.getStatusCode().value());
     }
 
@@ -619,6 +619,75 @@ class ApiIT {
         assertEquals(400, call(HttpMethod.POST, "/api/v1/coach/chat", injected, token).getStatusCode().value());
     }
 
+    @Test
+    void consentsExportAndAccountDeletion() throws Exception {
+        String email = uniqueEmail();
+        // Registrazione senza consenso ai dati sulla salute: rifiutata.
+        assertEquals(400, call(HttpMethod.POST, "/api/v1/auth/register",
+            Map.of("email", email, "password", PASSWORD), null).getStatusCode().value());
+        // Con il consenso obbligatorio, senza quello alle funzioni AI.
+        assertEquals(201, call(HttpMethod.POST, "/api/v1/auth/register",
+            Map.of("email", email, "password", PASSWORD, "healthDataConsent", true), null).getStatusCode().value());
+        String token = login(email);
+
+        JsonNode status = body(call(HttpMethod.GET, "/api/v1/users/me/consents", null, token));
+        assertTrue(status.get("healthData").get("granted").asBoolean());
+        assertTrue(status.get("healthData").get("upToDate").asBoolean());
+        assertEquals(false, status.get("ai").get("granted").asBoolean());
+
+        putProfile(token, "80.00", "1995-05-10");
+        postMeasurement(token, Map.of("measuredAt", Instant.now().minus(1, ChronoUnit.HOURS).toString(), "weightKg", 79.5));
+
+        // Senza consenso AI: la chat non parte e il menu si crea con le regole, senza inviare nulla a Groq.
+        Map<String, Object> question = Map.of("messages", List.of(Map.of("role", "user", "content", "Come sto andando?")));
+        ResponseEntity<String> chat = call(HttpMethod.POST, "/api/v1/coach/chat", question, token);
+        assertEquals(403, chat.getStatusCode().value());
+        assertEquals("AI_CONSENT_REQUIRED", body(chat).get("error").asText());
+        ResponseEntity<String> estimate = call(HttpMethod.POST, "/api/v1/nutrition/estimate",
+            Map.of("description", "pasta al pomodoro"), token);
+        assertEquals(403, estimate.getStatusCode().value(), estimate.toString());
+        assertEquals("AI_CONSENT_REQUIRED", body(estimate).get("error").asText());
+        ResponseEntity<String> plan = call(HttpMethod.POST, "/api/v1/nutrition/plan", null, token);
+        assertEquals(201, plan.getStatusCode().value());
+        assertEquals("RULES", body(plan).get("plan").get("source").asText());
+
+        // Con il consenso AI la chat arriva fino al fornitore (qui senza chiave: 503).
+        call(HttpMethod.POST, "/api/v1/users/me/consents", Map.of("type", "AI_PROCESSING", "granted", true), token);
+        assertEquals(503, call(HttpMethod.POST, "/api/v1/coach/chat", question, token).getStatusCode().value());
+
+        // Revoca del consenso ai dati sulla salute: i dati non sono più accessibili, l'account sì.
+        call(HttpMethod.POST, "/api/v1/users/me/consents", Map.of("type", "HEALTH_DATA", "granted", false), token);
+        ResponseEntity<String> blocked = call(HttpMethod.GET, "/api/v1/fitness/profile", null, token);
+        assertEquals(403, blocked.getStatusCode().value());
+        assertEquals("CONSENT_REQUIRED", body(blocked).get("error").asText());
+
+        // Esportazione: disponibile anche senza consenso, con tutti i dati e lo storico dei consensi.
+        ResponseEntity<String> export = call(HttpMethod.GET, "/api/v1/users/me/export", null, token);
+        assertEquals(200, export.getStatusCode().value());
+        assertTrue(export.getHeaders().getFirst(HttpHeaders.CONTENT_DISPOSITION).contains("formaai-dati-"));
+        JsonNode data = body(export);
+        assertEquals(email, data.get("account").get("email").asText());
+        assertEquals(80.0, data.get("profile").get("weightKg").asDouble(), 0.001);
+        assertEquals(2, data.get("measurements").size()); // peso del profilo + misurazione
+        assertEquals(1, data.get("mealPlans").size());
+        assertEquals(4, data.get("consents").size());
+
+        // Cancellazione: serve la password giusta, poi non resta nulla.
+        assertEquals(403, call(HttpMethod.DELETE, "/api/v1/users/me", Map.of("password", "sbagliata-123456"), token)
+            .getStatusCode().value());
+        String userId = body(call(HttpMethod.GET, "/api/v1/users/me", null, token)).get("id").asText();
+        assertEquals(204, call(HttpMethod.DELETE, "/api/v1/users/me", Map.of("password", PASSWORD), token)
+            .getStatusCode().value());
+        assertEquals(401, call(HttpMethod.POST, "/api/v1/auth/login", Map.of("email", email, "password", PASSWORD), null)
+            .getStatusCode().value());
+        for (String table : List.of("users", "fitness_profiles", "body_measurements", "meal_plans", "consents")) {
+            String column = table.equals("users") ? "id" : "user_id";
+            Integer left = jdbc.queryForObject("SELECT COUNT(*) FROM " + table + " WHERE " + column + " = ?::uuid",
+                Integer.class, userId);
+            assertEquals(0, left, table);
+        }
+    }
+
     // ---------------------------------------------------------------- helper
 
     private static String uniqueEmail() {
@@ -626,7 +695,8 @@ class ApiIT {
     }
 
     private ResponseEntity<String> register(String email) {
-        return call(HttpMethod.POST, "/api/v1/auth/register", Map.of("email", email, "password", PASSWORD), null);
+        return call(HttpMethod.POST, "/api/v1/auth/register",
+            Map.of("email", email, "password", PASSWORD, "healthDataConsent", true, "aiConsent", true), null);
     }
 
     private String login(String email) throws Exception {

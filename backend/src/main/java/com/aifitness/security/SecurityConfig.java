@@ -55,6 +55,8 @@ public class SecurityConfig {
                         // Accessibile soltanto con autenticazione valida
                         .requestMatchers(
                                 "/api/v1/users/me",
+                                "/api/v1/users/me/consents",
+                                "/api/v1/users/me/export",
                                 "/api/v1/fitness/profile",
                                 "/api/v1/fitness/targets",
                                 "/api/v1/nutrition/**",

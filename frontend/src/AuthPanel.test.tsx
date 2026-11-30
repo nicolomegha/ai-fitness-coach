@@ -55,9 +55,12 @@ describe('AuthPanel', () => {
     await user.click(screen.getByRole('tab', { name: 'Registrati' }));
     await user.type(screen.getByLabelText('Indirizzo email'), 'nuovo@example.test');
     await user.type(screen.getByLabelText('Password'), 'UnaPasswordLunga123!');
+    await user.click(screen.getByRole('checkbox', { name: /dati relativi alla salute/ }));
     await user.click(screen.getByRole('button', { name: /Crea account/ }));
 
     expect(await screen.findByRole('status')).toHaveTextContent('Account creato');
+    // Consenso ai dati sulla salute sì, funzioni AI no (non spuntate).
+    expect(register).toHaveBeenCalledWith('nuovo@example.test', 'UnaPasswordLunga123!', true, false);
     expect(screen.getByRole('tab', { name: 'Accedi' })).toHaveAttribute('aria-selected', 'true');
     expect(screen.getByLabelText('Indirizzo email')).toHaveValue('nuovo@example.test');
     expect(screen.getByLabelText('Password')).toHaveValue('');
@@ -71,9 +74,32 @@ describe('AuthPanel', () => {
     await user.click(screen.getByRole('tab', { name: 'Registrati' }));
     await user.type(screen.getByLabelText('Indirizzo email'), 'esiste@example.test');
     await user.type(screen.getByLabelText('Password'), 'UnaPasswordLunga123!');
+    await user.click(screen.getByRole('checkbox', { name: /dati relativi alla salute/ }));
     await user.click(screen.getByRole('button', { name: /Crea account/ }));
 
     expect(await screen.findByRole('alert')).toHaveTextContent('già registrata');
+  });
+
+  it('senza il consenso ai dati sulla salute non si può creare l\'account', async () => {
+    render(<AuthPanel onLogin={vi.fn()} />);
+    const user = userEvent.setup();
+
+    await user.click(screen.getByRole('tab', { name: 'Registrati' }));
+    await user.type(screen.getByLabelText('Indirizzo email'), 'nuovo@example.test');
+    await user.type(screen.getByLabelText('Password'), 'UnaPasswordLunga123!');
+    const create = screen.getByRole('button', { name: /Crea account/ });
+    expect(create).toBeDisabled();
+
+    await user.click(screen.getByRole('checkbox', { name: /Attiva le funzioni AI/ }));
+    expect(create).toBeDisabled();
+    await user.click(screen.getByRole('checkbox', { name: /dati relativi alla salute/ }));
+    expect(create).toBeEnabled();
+
+    // L'informativa si apre sopra la pagina e si chiude con Esc.
+    await user.click(screen.getAllByRole('button', { name: /informativa privacy/i })[0]);
+    expect(screen.getByRole('dialog', { name: 'Informativa privacy' })).toHaveTextContent('Groq');
+    await user.keyboard('{Escape}');
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
   });
 
   it('mostra il messaggio ricevuto, es. sessione scaduta', () => {

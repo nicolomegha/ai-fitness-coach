@@ -1,5 +1,6 @@
 import { LogOut, UserRound } from 'lucide-react';
 import type { Session } from './auth';
+import { PrivacySection } from './PrivacySection';
 import { ProfilePanel } from './ProfilePanel';
 import { TargetsCard } from './TargetsCard';
 
@@ -7,12 +8,22 @@ type Props = {
   session: Session;
   onUnauthorized: () => void;
   onLogout: () => void;
+  onHealthConsentRevoked?: () => void;
+  onDeleted?: () => void;
   dataVersion?: number;
   onDataChange?: () => void;
 };
 
 /** Pagina dell'utente autenticato: dati del profilo (lettura e modifica), obiettivi che ne derivano e account. */
-export function ProfilePage({ session, onUnauthorized, onLogout, dataVersion = 0, onDataChange }: Props) {
+export function ProfilePage({
+  session,
+  onUnauthorized,
+  onLogout,
+  onHealthConsentRevoked = () => {},
+  onDeleted = onLogout,
+  dataVersion = 0,
+  onDataChange,
+}: Props) {
   return (
     <main className="app">
       <div className="dash">
@@ -44,6 +55,12 @@ export function ProfilePage({ session, onUnauthorized, onLogout, dataVersion = 0
             <LogOut size={16} /> Esci
           </button>
         </section>
+        <PrivacySection
+          session={session}
+          onUnauthorized={onUnauthorized}
+          onHealthConsentRevoked={onHealthConsentRevoked}
+          onDeleted={onDeleted}
+        />
       </aside>
     </main>
   );

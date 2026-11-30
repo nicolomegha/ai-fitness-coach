@@ -1,6 +1,8 @@
 import React, { useState } from 'react';
 import { ArrowRight, Eye, EyeOff } from 'lucide-react';
 import { login, register, statusOf, type Session } from './auth';
+import { ConsentCheckbox } from './ConsentGate';
+import { PrivacyLink } from './PrivacyPolicy';
 
 type Mode = 'login' | 'register';
 type Status = { kind: 'info' | 'error'; text: string } | null;
@@ -16,6 +18,8 @@ export function AuthPanel({ onLogin, notice }: Props) {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
+  const [healthConsent, setHealthConsent] = useState(false);
+  const [aiConsent, setAiConsent] = useState(false);
   const [busy, setBusy] = useState(false);
   const [status, setStatus] = useState<Status>(notice ? { kind: 'info', text: notice } : null);
 
@@ -37,7 +41,7 @@ export function AuthPanel({ onLogin, notice }: Props) {
         onLogin(await login(email, password));
         return;
       }
-      await register(email, password);
+      await register(email, password, healthConsent, aiConsent);
       setMode('login');
       setPassword('');
       setStatus({ kind: 'info', text: 'Account creato. Ora accedi con le tue credenziali.' });
@@ -102,7 +106,27 @@ export function AuthPanel({ onLogin, notice }: Props) {
           </button>
         </div>
 
-        <button type="submit" className="primary" disabled={busy}>
+        {!isLogin && (
+          <fieldset className="consents">
+            <legend>Privacy</legend>
+            <ConsentCheckbox
+              id="register-health"
+              checked={healthConsent}
+              onChange={setHealthConsent}
+              label={<>Acconsento al trattamento dei miei dati relativi alla salute (obbligatorio)</>}
+              hint={<>Peso, misure, alimentazione e allenamenti servono a calcolare obiettivi e piani. Leggi <PrivacyLink>l'informativa privacy</PrivacyLink>.</>}
+            />
+            <ConsentCheckbox
+              id="register-ai"
+              checked={aiConsent}
+              onChange={setAiConsent}
+              label="Attiva le funzioni AI (facoltativo)"
+              hint="Chat, stima dei pasti, piani e menu generati inviano alcuni dati a Groq (USA). Puoi cambiare idea dal profilo."
+            />
+          </fieldset>
+        )}
+
+        <button type="submit" className="primary" disabled={busy || (!isLogin && !healthConsent)}>
           {busy ? (isLogin ? 'Accesso...' : 'Creazione...') : isLogin ? 'Accedi' : 'Crea account'}
           <ArrowRight size={18} />
         </button>
@@ -115,7 +139,7 @@ export function AuthPanel({ onLogin, notice }: Props) {
       </form>
 
       <div className="disclaimer">
-        Prototipo in sviluppo. Non inserire informazioni sanitarie reali in questa versione.
+        Prototipo in sviluppo. Non inserire informazioni sanitarie reali in questa versione. <PrivacyLink>Informativa privacy</PrivacyLink>
       </div>
     </section>
   );

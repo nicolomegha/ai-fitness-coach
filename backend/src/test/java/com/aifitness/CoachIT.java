@@ -122,8 +122,9 @@ class CoachIT {
 
     private String newUserToken() throws Exception {
         String email = "coach-" + UUID.randomUUID() + "@example.test";
-        Map<String, String> creds = Map.of("email", email, "password", "UnaPasswordLunga123!");
-        call(HttpMethod.POST, "/api/v1/auth/register", creds, null);
+        Map<String, Object> creds = Map.of("email", email, "password", "UnaPasswordLunga123!");
+        call(HttpMethod.POST, "/api/v1/auth/register", Map.of("email", email, "password", "UnaPasswordLunga123!",
+            "healthDataConsent", true, "aiConsent", true), null);
         return body(call(HttpMethod.POST, "/api/v1/auth/login", creds, null)).get("accessToken").asText();
     }
 

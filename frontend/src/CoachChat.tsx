@@ -4,6 +4,7 @@ import { statusOf, type Session } from './auth';
 import { ChatText } from './ChatText';
 import { MAX_MESSAGE_LENGTH, chatErrorOf, sendChat, type ChatMessage, type MenuProposal } from './chat';
 import { MEAL_PLAN_CHANGED, swapFood } from './mealPlan';
+import { AiConsentPrompt } from './AiConsentPrompt';
 
 type Props = {
   session: Session;
@@ -45,6 +46,7 @@ export function CoachChat({ session, onUnauthorized, onClose, open = true }: Pro
   const [draft, setDraft] = useState('');
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState<{ kind: 'info' | 'error'; text: string } | null>(null);
+  const [needsAiConsent, setNeedsAiConsent] = useState(false);
   const [remaining, setRemaining] = useState<number | null>(null);
   const logRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
@@ -88,7 +90,8 @@ export function CoachChat({ session, onUnauthorized, onClose, open = true }: Pro
       // Il messaggio non ha avuto risposta: lo tolgo dalla conversazione e lo rimetto nel campo di testo.
       setMessages(messages);
       setDraft(content);
-      setNotice(errorNotice(status, code, retryAfterSeconds));
+      if (code === 'AI_CONSENT_REQUIRED') setNeedsAiConsent(true);
+      else setNotice(errorNotice(status, code, retryAfterSeconds));
     } finally {
       setBusy(false);
     }
@@ -202,6 +205,18 @@ export function CoachChat({ session, onUnauthorized, onClose, open = true }: Pro
           </div>
         )}
       </div>
+
+      {needsAiConsent && (
+        <AiConsentPrompt
+          session={session}
+          feature="la chat con il coach"
+          onUnauthorized={onUnauthorized}
+          onGranted={() => {
+            setNeedsAiConsent(false);
+            void send(draft);
+          }}
+        />
+      )}
 
       {notice && (
         <div role={notice.kind === 'error' ? 'alert' : 'status'} className={`status ${notice.kind}`}>

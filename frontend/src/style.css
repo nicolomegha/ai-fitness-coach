@@ -356,3 +356,46 @@ select:focus{border-color:#b4f277}
 .proposal-actions{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
 .proposal-actions .tile-action{margin:0}
 .proposal-apply{background:#b4f277;color:#0c1b0f;border-color:#b4f277}.proposal-apply:hover{color:#0c1b0f;background:#c6f78f}
+/* Privacy e consensi */
+.consent-check{display:grid;grid-template-columns:auto minmax(0,1fr);gap:10px;align-items:start;margin:10px 0}
+.consent-check input{width:20px;height:20px;margin:2px 0 0;padding:0;accent-color:#b4f277;cursor:pointer}
+.consent-check label,.card form .consent-check label{margin:0;font-weight:500;cursor:pointer}
+.consent-label{display:flex;align-items:center;gap:7px;font-size:13.5px;font-weight:600;line-height:1.4}
+.consent-label svg{color:#b4f277;flex:none}
+.consent-check small{display:block;margin-top:3px;font-size:12px;line-height:1.5;color:#8ba192}
+.consents{margin-top:22px;padding:12px 14px;border:1px solid #304338;border-radius:12px;background:#0f1a14}
+.consents legend{padding:0 6px;color:#b4f277;font-size:11px;letter-spacing:1.5px;text-transform:uppercase}
+.link-button.inline{display:inline;padding:0;font-size:inherit;text-decoration:underline;text-underline-offset:2px}
+footer .link-button.inline{color:inherit}
+.consent-gate{display:flex;justify-content:center;align-items:flex-start;min-height:auto;padding:40px 0}
+.consent-card{max-width:620px;width:100%;padding:30px}
+.consent-card h2{font:800 28px Manrope;margin:12px 0 10px}
+.consent-card>p{color:#9cb0a1;line-height:1.65;font-size:14px}
+.consent-form .primary{margin-top:18px}
+.consent-more{margin:22px 0 4px;font-size:13px}
+.consent-more summary{cursor:pointer;color:#c7d6ca;font-weight:700}
+.data-actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
+.data-actions .secondary.compact,.danger-box .secondary.compact,.consent-card>.secondary.compact{width:auto;display:inline-flex;margin-top:0;padding:10px 14px}
+.consent-card>.secondary.compact{margin-top:18px}
+.data-actions>.danger-box,.data-actions>.status{flex-basis:100%}
+.secondary.danger{color:#ffb4a4;border-color:#5a2f27}.secondary.danger:hover{color:#ffd2c8;border-color:#ff8f78}
+.danger-box{margin-top:10px;padding:12px 14px;border:1px solid #5a2f27;border-radius:12px;background:#1e1411;font-size:13px;line-height:1.55}
+.danger-box p{margin:0 0 8px}
+.danger-box label{margin:8px 0 6px}
+.danger-box input{padding:11px 12px}
+.row-actions{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-top:10px}
+.privacy h3{display:flex;align-items:center;gap:8px}.privacy h3 svg{color:#b4f277}
+.privacy>.link-button{margin-top:10px}
+.ai-consent{margin:10px 0;padding:12px 14px;border:1px solid #3a5242;border-radius:12px;background:#111d16;font-size:13px;line-height:1.55}
+.ai-consent p{margin:0 0 10px}.ai-consent p svg{color:#b4f277;vertical-align:-2px}
+.ai-consent .tile-action{margin:0}
+.modal-backdrop{position:fixed;inset:0;z-index:100;background:#020604cc;display:flex;align-items:center;justify-content:center;padding:16px}
+.modal{width:min(720px,100%);max-height:calc(100vh - 32px);overflow:auto;background:#111d16;border:1px solid #34463a;border-radius:18px;padding:22px 24px;box-shadow:0 25px 90px #000a}
+.modal-head{display:flex;align-items:center;justify-content:space-between;gap:12px;position:sticky;top:-22px;background:#111d16;padding:4px 0 8px;margin-top:-4px}
+.modal-head h3{margin:0;font:800 20px Manrope}
+.modal-head .icon-button{position:static;transform:none}
+.policy{font-size:13.5px;line-height:1.65;color:#c7d6ca}
+.policy h4{margin:18px 0 6px;color:#e9f1ec;font-size:14px}
+.policy ul{margin:0;padding-left:20px;display:grid;gap:5px}
+.policy p{margin:0 0 8px}
+@media(max-width:620px){.consent-card{padding:22px 18px}.modal{padding:18px}}

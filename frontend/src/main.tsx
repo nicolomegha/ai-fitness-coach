@@ -9,7 +9,10 @@ import { Dashboard } from './Dashboard';
 import { HomePage, type View } from './HomePage';
 import { NutritionPage } from './NutritionPage';
 import { TrainingPage } from './TrainingPage';
-import { clearSession, loadSession, saveSession, type Session } from './auth';
+import { CONSENT_REQUIRED, clearSession, loadSession, saveSession, statusOf, type Session } from './auth';
+import { ConsentGate } from './ConsentGate';
+import { PrivacyLink } from './PrivacyPolicy';
+import { fetchConsents, isValid, type ConsentStatus } from './privacy';
 import './style.css';
 
 const VIEW_KEY = 'formaai.view';
@@ -63,6 +66,33 @@ function App() {
     }
   }
 
+  // Consenso ai dati sulla salute: senza (o con un'informativa cambiata) si mostra la richiesta al posto dell'app.
+  const [consents, setConsents] = useState<ConsentStatus | null>(null);
+  const [consentCheck, setConsentCheck] = useState(0);
+  const recheckConsents = useCallback(() => setConsentCheck(n => n + 1), []);
+  useEffect(() => {
+    if (!session) {
+      setConsents(null);
+      return;
+    }
+    let cancelled = false;
+    fetchConsents(session.token)
+      .then(s => !cancelled && setConsents(s))
+      .catch(err => {
+        if (cancelled) return;
+        if (statusOf(err) === 401) handleUnauthorized();
+        // Altri errori: l'app resta usabile; se manca il consenso il backend risponde CONSENT_REQUIRED e si ricontrolla.
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [session, consentCheck, handleUnauthorized]);
+  useEffect(() => {
+    window.addEventListener(CONSENT_REQUIRED, recheckConsents);
+    return () => window.removeEventListener(CONSENT_REQUIRED, recheckConsents);
+  }, [recheckConsents]);
+  const needsConsent = consents !== null && !isValid(consents.healthData);
+
   // Chiude la sessione allo scadere del token.
   useEffect(() => {
     if (!session) return;
@@ -90,7 +120,15 @@ function App() {
           <span className="tag">EARLY ACCESS · v0.1</span>
         )}
       </header>
-      {session ? (
+      {session && needsConsent ? (
+        <ConsentGate
+          session={session}
+          status={consents!}
+          onAccepted={recheckConsents}
+          onLogout={logout}
+          onUnauthorized={handleUnauthorized}
+        />
+      ) : session ? (
         <>
           <nav className="app-nav" aria-label="Sezioni">
             {VIEWS.map(v => (
@@ -122,6 +160,8 @@ function App() {
               session={session}
               onUnauthorized={handleUnauthorized}
               onLogout={() => logout()}
+              onHealthConsentRevoked={recheckConsents}
+              onDeleted={() => logout('Account e dati eliminati.')}
               dataVersion={dataVersion}
               onDataChange={handleDataChange}
             />
@@ -158,7 +198,9 @@ function App() {
         <AuthPanel key={notice ?? 'auth'} onLogin={handleLogin} notice={notice} />
       </main>
       )}
-      <footer>© FORMAAI · Prototipo tecnico — non è un servizio sanitario.</footer>
+      <footer>
+        © FORMAAI · Prototipo tecnico — non è un servizio sanitario. · <PrivacyLink>Informativa privacy</PrivacyLink>
+      </footer>
     </div>
   );
 }

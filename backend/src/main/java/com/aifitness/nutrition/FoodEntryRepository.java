@@ -17,4 +17,7 @@ public interface FoodEntryRepository extends JpaRepository<FoodEntry, UUID> {
     List<FoodEntry> findTop100ByUserIdOrderByCreatedAtDesc(UUID userId);
 
     Optional<FoodEntry> findByIdAndUserId(UUID id, UUID userId);
+
+    /** Tutto il diario, per l'esportazione dei dati. */
+    List<FoodEntry> findByUserIdOrderByEatenOnAscCreatedAtAsc(UUID userId);
 }

@@ -1,6 +1,11 @@
 
 package com.aifitness.auth;
 
+import com.aifitness.privacy.ConsentService;
+import jakarta.validation.constraints.AssertTrue;
+import jakarta.validation.constraints.NotNull;
+import org.springframework.transaction.annotation.Transactional;
+
 import com.aifitness.security.JwtService;
 
 import jakarta.validation.Valid;
@@ -25,22 +30,31 @@ public class AuthController {
     private final PasswordEncoder encoder;
     private final AuthService authService;
     private final JwtService jwtService;
+    private final ConsentService consents;
 
     public AuthController(
             UserRepository users,
             PasswordEncoder encoder,
             AuthService authService,
-            JwtService jwtService
+            JwtService jwtService,
+            ConsentService consents
     ) {
         this.users = users;
         this.encoder = encoder;
         this.authService = authService;
         this.jwtService = jwtService;
+        this.consents = consents;
     }
 
+    /**
+     * @param healthDataConsent consenso esplicito al trattamento dei dati sulla salute: obbligatorio
+     * @param aiConsent         consenso facoltativo alle funzioni AI (invio di dati a Groq)
+     */
     public record RegisterRequest(
             @NotBlank @Email String email,
-            @NotBlank @Size(min = 12, max = 128) String password
+            @NotBlank @Size(min = 12, max = 128) String password,
+            @NotNull @AssertTrue Boolean healthDataConsent,
+            Boolean aiConsent
     ) {}
 
     public record RegisterResponse(
@@ -60,6 +74,7 @@ public class AuthController {
             String tokenType
     ) {}
 
+    @Transactional
     @PostMapping("/register")
     public ResponseEntity<?> register(
             @Valid @RequestBody RegisterRequest req
@@ -83,6 +98,8 @@ public class AuthController {
                         encoder.encode(req.password())
                 )
         );
+        consents.record(user.id, ConsentService.HEALTH_DATA, true);
+        consents.record(user.id, ConsentService.AI_PROCESSING, Boolean.TRUE.equals(req.aiConsent()));
 
         return ResponseEntity.status(201)
                 .body(new RegisterResponse(

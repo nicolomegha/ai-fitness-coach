@@ -40,6 +40,11 @@ public class ChatController {
 
     // Errori con un codice leggibile dal frontend (server.error.include-message=never nasconde i messaggi).
 
+    @ExceptionHandler(ChatModel.ConsentRequiredException.class)
+    ResponseEntity<Map<String, Object>> aiConsentRequired() {
+        return ResponseEntity.status(HttpStatus.FORBIDDEN).body(Map.of("error", "AI_CONSENT_REQUIRED"));
+    }
+
     @ExceptionHandler(ChatModel.NotConfiguredException.class)
     ResponseEntity<Map<String, Object>> notConfigured() {
         return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE).body(Map.of("error", "CHAT_NOT_CONFIGURED"));

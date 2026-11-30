@@ -31,6 +31,7 @@ export type ChatReply = { reply: string; remainingToday: number; proposal?: Menu
 
 export type ChatErrorCode =
   | 'CHAT_NOT_CONFIGURED'
+  | 'AI_CONSENT_REQUIRED'
   | 'PROFILE_REQUIRED'
   | 'CHAT_DAILY_LIMIT'
   | 'CHAT_RATE_LIMITED'

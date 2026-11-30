@@ -118,6 +118,11 @@ public class NutritionController {
         return ResponseEntity.status(HttpStatus.BAD_GATEWAY).body(Map.of("error", "FOODS_UNAVAILABLE"));
     }
 
+    @ExceptionHandler(ChatModel.ConsentRequiredException.class)
+    ResponseEntity<Map<String, Object>> aiConsentRequired() {
+        return ResponseEntity.status(HttpStatus.FORBIDDEN).body(Map.of("error", "AI_CONSENT_REQUIRED"));
+    }
+
     @ExceptionHandler(ChatModel.NotConfiguredException.class)
     ResponseEntity<Map<String, Object>> aiNotConfigured() {
         return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE).body(Map.of("error", "AI_NOT_CONFIGURED"));

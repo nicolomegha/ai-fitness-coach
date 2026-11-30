@@ -107,7 +107,7 @@ public class TrainingService {
         }).orElse(false);
     }
 
-    static WorkoutResponse toResponse(Workout w) {
+    public static WorkoutResponse toResponse(Workout w) {
         List<ExerciseBlock> blocks = new ArrayList<>();
         String currentId = null;
         List<SetResponse> current = null;
