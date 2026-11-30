@@ -1,9 +1,11 @@
 import { useCallback, useEffect, useState } from 'react';
-import { CalendarDays, Dumbbell, Footprints, Pencil, Ruler, Scale, Target, TrendingUp } from 'lucide-react';
+import { CalendarDays, Dumbbell, Footprints, Pencil, Ruler, Scale, Target, TrendingUp, Utensils } from 'lucide-react';
 import { statusOf, type Session } from './auth';
 import { ProfileForm } from './ProfileForm';
 import {
   ACTIVITY_LEVELS,
+  DIET_TYPES,
+  EXCLUSIONS,
   GOALS,
   LEVELS,
   SEXES,
@@ -136,6 +138,19 @@ function ProfileSummary({ profile, saved, onEdit }: { profile: FitnessProfile; s
     },
     { icon: <Target size={16} />, label: 'Obiettivo', value: labelOf(GOALS, profile.fitnessGoal) },
     { icon: <TrendingUp size={16} />, label: 'Esperienza', value: labelOf(LEVELS, profile.experienceLevel) },
+    {
+      icon: <Utensils size={16} />,
+      label: 'Alimentazione',
+      value: [
+        labelOf(DIET_TYPES, profile.dietType ?? 'OMNIVORE'),
+        (profile.excludedFoods ?? []).length
+          ? `senza ${(profile.excludedFoods ?? []).map(e => labelOf(EXCLUSIONS, e).toLowerCase()).join(', ')}`
+          : null,
+        `${profile.mealsPerDay ?? 4} pasti al giorno`,
+      ]
+        .filter(Boolean)
+        .join(' · '),
+    },
   ];
 
   return (

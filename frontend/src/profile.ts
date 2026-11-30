@@ -25,6 +25,28 @@ export const ACTIVITY_LEVELS = [
   { value: 'VERY_ACTIVE', label: 'Molto attiva', hint: 'Lavoro fisico pesante tutto il giorno' },
 ] as const;
 
+export const DIET_TYPES = [
+  { value: 'OMNIVORE', label: 'Onnivora' },
+  { value: 'PESCATARIAN', label: 'Pescetariana' },
+  { value: 'VEGETARIAN', label: 'Vegetariana' },
+  { value: 'VEGAN', label: 'Vegana' },
+] as const;
+
+/** Alimenti da escludere dal menu consigliato (allergie, intolleranze o scelta). */
+export const EXCLUSIONS = [
+  { value: 'LACTOSE', label: 'Lattosio' },
+  { value: 'GLUTEN', label: 'Glutine' },
+  { value: 'NUTS', label: 'Frutta secca' },
+  { value: 'EGGS', label: 'Uova' },
+  { value: 'FISH', label: 'Pesce' },
+  { value: 'SHELLFISH', label: 'Crostacei' },
+  { value: 'SOY', label: 'Soia' },
+] as const;
+
+export const MEALS_PER_DAY = [3, 4, 5] as const;
+
+export type DietType = (typeof DIET_TYPES)[number]['value'];
+export type Exclusion = (typeof EXCLUSIONS)[number]['value'];
 export type Goal = (typeof GOALS)[number]['value'];
 export type Level = (typeof LEVELS)[number]['value'];
 export type Sex = (typeof SEXES)[number]['value'];
@@ -49,6 +71,10 @@ export type ProfileInput = {
   trainingDaysPerWeek: number;
   sex: Sex;
   activityLevel: ActivityLevel;
+  /** Preferenze per il menu consigliato. */
+  dietType: DietType;
+  excludedFoods: Exclusion[];
+  mealsPerDay: number;
 };
 
 /** Sesso e attività sono `null` nei profili creati prima che esistessero. */

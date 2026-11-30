@@ -73,13 +73,13 @@ class ApiIT {
     void migrationsProduceExpectedSchema() {
         List<String> versions = jdbc.queryForList(
             "select version from flyway_schema_history where success order by installed_rank", String.class);
-        assertEquals(List.of("1", "2", "3", "4", "5", "6", "7", "8"), versions);
+        assertEquals(List.of("1", "2", "3", "4", "5", "6", "7", "8", "9"), versions);
 
         List<String> tables = jdbc.queryForList(
             "select table_name from information_schema.tables where table_schema = 'public' "
                 + "and table_name <> 'flyway_schema_history' order by table_name", String.class);
-        assertEquals(List.of("body_measurements", "coach_advice", "fitness_profiles", "food_entries", "training_plans",
-            "users", "workout_sets", "workouts"), tables);
+        assertEquals(List.of("body_measurements", "coach_advice", "fitness_profiles", "food_entries", "meal_plans",
+            "training_plans", "users", "workout_sets", "workouts"), tables);
     }
 
     // ---------------------------------------------------------------- auth
@@ -420,6 +420,71 @@ class ApiIT {
         assertTrue(days.get(4).get("kcal").isNull());
         assertEquals(1, days.get(4).get("workouts").asInt());
         assertEquals(80.0, days.get(6).get("weightKg").asDouble(), 0.001);
+    }
+
+    // ---------------------------------------------------------------- menu settimanale
+
+    @Test
+    void dietPreferencesMealPlanAndApplyToDiary() throws Exception {
+        String token = newUserToken();
+        assertEquals(409, call(HttpMethod.POST, "/api/v1/nutrition/plan", null, token).getStatusCode().value());
+
+        // Profilo senza preferenze: valori predefiniti.
+        putProfile(token, "80.00", "1995-05-10");
+        JsonNode profile = body(call(HttpMethod.GET, "/api/v1/fitness/profile", null, token));
+        assertEquals("OMNIVORE", profile.get("dietType").asText());
+        assertEquals(4, profile.get("mealsPerDay").asInt());
+        assertEquals(0, profile.get("excludedFoods").size());
+
+        // Preferenze: vegetariano, senza glutine né lattosio, 3 pasti. Valori non ammessi -> 400.
+        Map<String, Object> prefs = new java.util.HashMap<>(Map.of(
+            "heightCm", 180, "weightKg", 80, "birthDate", "1995-05-10", "fitnessGoal", "MUSCLE_GAIN",
+            "experienceLevel", "BEGINNER", "trainingDaysPerWeek", 3, "sex", "MALE", "activityLevel", "SEDENTARY"));
+        prefs.put("dietType", "CARNIVORE");
+        assertEquals(400, call(HttpMethod.PUT, "/api/v1/fitness/profile", prefs, token).getStatusCode().value());
+        prefs.put("dietType", "VEGETARIAN");
+        prefs.put("excludedFoods", List.of("LACTOSE", "GLUTEN"));
+        prefs.put("mealsPerDay", 3);
+        JsonNode saved = body(call(HttpMethod.PUT, "/api/v1/fitness/profile", prefs, token));
+        assertEquals("VEGETARIAN", saved.get("dietType").asText());
+        assertEquals("GLUTEN", saved.get("excludedFoods").get(0).asText()); // salvate in ordine
+        // Un salvataggio senza preferenze le lascia com'erano.
+        putProfile(token, "80.00", "1995-05-10");
+        assertEquals("VEGETARIAN", body(call(HttpMethod.GET, "/api/v1/fitness/profile", null, token)).get("dietType").asText());
+
+        // Senza chiave Groq: menu a regole che rispetta le preferenze.
+        assertTrue(body(call(HttpMethod.GET, "/api/v1/nutrition/plan", null, token)).get("plan").isNull());
+        ResponseEntity<String> generated = call(HttpMethod.POST, "/api/v1/nutrition/plan", null, token);
+        assertEquals(201, generated.getStatusCode().value());
+        JsonNode plan = body(generated).get("plan");
+        assertEquals("RULES", plan.get("source").asText());
+        JsonNode days = plan.get("content").get("days");
+        assertEquals(7, days.size());
+        assertEquals(3, days.get(0).get("meals").size());
+        assertTrue(days.get(0).get("training").asBoolean()); // 3 allenamenti: lunedì, mercoledì, venerdì
+        String all = days.toString();
+        for (String forbidden : List.of("Petto di pollo", "Salmone", "Pasta di semola", "Mozzarella", "Yogurt")) {
+            assertTrue(!all.contains(forbidden), forbidden + " non dovrebbe esserci");
+        }
+
+        // "Aggiungi al diario": la cena di lunedì nel diario di oggi, con grammi e valori.
+        LocalDate today = LocalDate.now(java.time.ZoneId.of("Europe/Rome"));
+        JsonNode dinner = days.get(0).get("meals").get(2);
+        ResponseEntity<String> applied = call(HttpMethod.POST, "/api/v1/nutrition/plan/apply",
+            Map.of("planId", plan.get("id").asText(), "day", 1, "meal", 2, "eatenOn", today.toString()), token);
+        assertEquals(201, applied.getStatusCode().value());
+        assertEquals(dinner.get("items").size(), body(applied).size());
+        JsonNode diary = body(call(HttpMethod.GET, "/api/v1/nutrition/day?date=" + today, null, token));
+        assertEquals("DINNER", diary.get("entries").get(0).get("meal").asText());
+        assertEquals(dinner.get("totals").get("kcal").asDouble(), diary.get("totals").get("kcal").asDouble(), 0.5);
+
+        // Pasto inesistente, piano di un altro utente, data futura.
+        assertEquals(404, call(HttpMethod.POST, "/api/v1/nutrition/plan/apply",
+            Map.of("day", 1, "meal", 7, "eatenOn", today.toString()), token).getStatusCode().value());
+        assertEquals(404, call(HttpMethod.POST, "/api/v1/nutrition/plan/apply",
+            Map.of("day", 1, "meal", 0, "eatenOn", today.toString()), newUserToken()).getStatusCode().value());
+        assertEquals(400, call(HttpMethod.POST, "/api/v1/nutrition/plan/apply",
+            Map.of("day", 1, "meal", 0, "eatenOn", today.plusDays(5).toString()), token).getStatusCode().value());
     }
 
     // ---------------------------------------------------------------- peso unico

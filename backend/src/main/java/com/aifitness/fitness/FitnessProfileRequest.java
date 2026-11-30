@@ -3,7 +3,9 @@ package com.aifitness.fitness;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
+import java.util.List;
 
+import jakarta.validation.constraints.Size;
 import jakarta.validation.constraints.DecimalMax;
 import jakarta.validation.constraints.DecimalMin;
 import jakarta.validation.constraints.Max;
@@ -55,6 +57,25 @@ public record FitnessProfileRequest(
     // Attività quotidiana esclusi gli allenamenti (già contati da trainingDaysPerWeek).
     @NotNull
     @Pattern(regexp = "SEDENTARY|LIGHT|ACTIVE|VERY_ACTIVE")
-    String activityLevel
+    String activityLevel,
 
-) {}
+    // Preferenze alimentari: facoltative (se mancano restano quelle salvate o i valori predefiniti).
+    @Pattern(regexp = "OMNIVORE|PESCATARIAN|VEGETARIAN|VEGAN")
+    String dietType,
+
+    @Size(max = 7)
+    List<@NotNull @Pattern(regexp = "LACTOSE|GLUTEN|NUTS|EGGS|FISH|SHELLFISH|SOY") String> excludedFoods,
+
+    @Min(3)
+    @Max(5)
+    Integer mealsPerDay
+
+) {
+
+    /** Senza preferenze alimentari. */
+    public FitnessProfileRequest(Integer heightCm, BigDecimal weightKg, LocalDate birthDate, String fitnessGoal,
+                                 String experienceLevel, Integer trainingDaysPerWeek, String sex, String activityLevel) {
+        this(heightCm, weightKg, birthDate, fitnessGoal, experienceLevel, trainingDaysPerWeek, sex, activityLevel,
+            null, null, null);
+    }
+}

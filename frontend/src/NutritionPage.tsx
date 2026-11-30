@@ -1,7 +1,10 @@
 import { useCallback, useEffect, useState, type ReactNode } from 'react';
-import { CalendarDays, ChevronLeft, ChevronRight, Plus, Trash2, Utensils } from 'lucide-react';
+import { CalendarDays, ChefHat, NotebookPen, ChevronLeft, ChevronRight, Plus, Trash2, Utensils } from 'lucide-react';
 import { statusOf, type Session } from './auth';
 import { AddFoodPanel } from './AddFoodPanel';
+import { MealPlanView } from './MealPlanView';
+
+const TAB_KEY = 'formaai.nutrition.tab';
 import {
   MEALS,
   addDays,
@@ -35,6 +38,22 @@ export function NutritionPage({ session, onUnauthorized, children, dataVersion =
   const [history, setHistory] = useState<History | null>(null);
   const [error, setError] = useState(false);
   const [adding, setAdding] = useState<Meal | null>(null);
+  const [tab, setTab] = useState<'diary' | 'plan'>(() => {
+    try {
+      return sessionStorage.getItem(TAB_KEY) === 'plan' ? 'plan' : 'diary';
+    } catch {
+      return 'diary';
+    }
+  });
+
+  function changeTab(next: 'diary' | 'plan') {
+    setTab(next);
+    try {
+      sessionStorage.setItem(TAB_KEY, next);
+    } catch {
+      // Storage non disponibile: la scheda scelta vale fino al ricaricamento.
+    }
+  }
 
   const handle = useCallback(
     (err: unknown) => {
@@ -92,9 +111,10 @@ export function NutritionPage({ session, onUnauthorized, children, dataVersion =
       <div className="dash">
         <div className="dash-head">
           <div>
-            <span className="eyebrow">DIARIO ALIMENTARE</span>
+            <span className="eyebrow">{tab === 'diary' ? 'DIARIO ALIMENTARE' : 'MENU CONSIGLIATO'}</span>
             <h2>Alimentazione</h2>
           </div>
+          {tab === 'diary' && (
           <div className="date-nav" role="group" aria-label="Giorno">
             <button type="button" onClick={() => setDate(addDays(date, -1))} aria-label="Giorno precedente">
               <ChevronLeft size={18} />
@@ -119,7 +139,30 @@ export function NutritionPage({ session, onUnauthorized, children, dataVersion =
               <ChevronRight size={18} />
             </button>
           </div>
+          )}
         </div>
+
+        <div className="segmented nutrition-tabs" role="tablist" aria-label="Vista">
+          <button type="button" role="tab" aria-selected={tab === 'diary'} onClick={() => changeTab('diary')}>
+            <NotebookPen size={15} aria-hidden="true" /> Diario
+          </button>
+          <button type="button" role="tab" aria-selected={tab === 'plan'} onClick={() => changeTab('plan')}>
+            <ChefHat size={15} aria-hidden="true" /> Menu settimanale
+          </button>
+        </div>
+
+        {tab === 'plan' ? (
+          <MealPlanView
+            session={session}
+            onUnauthorized={onUnauthorized}
+            onApplied={() => {
+              // I pasti aggiunti vanno nel diario di oggi: lo si mostra aggiornato tornando al diario.
+              setDate(today);
+              void refresh();
+            }}
+          />
+        ) : (
+        <>
 
         {error && (
           <div role="alert" className="status error">
@@ -168,6 +211,8 @@ export function NutritionPage({ session, onUnauthorized, children, dataVersion =
             </section>
           );
         })}
+        </>
+        )}
       </div>
 
       <aside className="side">

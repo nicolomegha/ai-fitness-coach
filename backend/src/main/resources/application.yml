@@ -34,6 +34,8 @@ app:
   # Diario alimentare: la stima dei pasti con l'AI usa lo stesso modello Groq, con un limite a parte.
   nutrition:
     estimate-daily-limit-per-user: ${ESTIMATE_DAILY_LIMIT_PER_USER:20}
+    # Menu settimanali generati con l'AI per utente al giorno (il menu a regole non ha limiti).
+    plan-daily-limit-per-user: ${MEAL_PLAN_DAILY_LIMIT_PER_USER:3}
   # Piano di allenamento: con la chiave Groq lo genera l'AI (limite per utente al giorno), senza usa le regole.
   training:
     plan-daily-limit-per-user: ${PLAN_DAILY_LIMIT_PER_USER:5}

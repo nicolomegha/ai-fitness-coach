@@ -9,8 +9,12 @@ import java.text.Normalizer;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Comparator;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
 
 import org.springframework.core.io.ClassPathResource;
 import org.springframework.stereotype.Component;
@@ -23,9 +27,10 @@ import org.springframework.stereotype.Component;
 @Component
 public class BaseFoodCatalog {
 
-    private record Entry(FoodItem item, List<String> words) {}
+    private record Entry(FoodItem item, List<String> words, Set<String> tags) {}
 
     private final List<Entry> entries;
+    private final Map<String, Entry> byName;
 
     public BaseFoodCatalog() {
         this(new ClassPathResource("nutrition/base-foods.csv"));
@@ -37,22 +42,42 @@ public class BaseFoodCatalog {
             String line;
             while ((line = in.readLine()) != null) {
                 if (line.isBlank() || line.startsWith("#")) continue;
-                String[] f = line.split(";");
-                if (f.length != 7) throw new IllegalStateException("Riga non valida in base-foods.csv: " + line);
+                String[] f = line.split(";", -1);
+                if (f.length != 8) throw new IllegalStateException("Riga non valida in base-foods.csv: " + line);
                 FoodItem item = new FoodItem("BASE", null, f[0].trim(), null, Double.valueOf(f[6]),
                     new FoodItem.Per100g(Double.parseDouble(f[1]), Double.parseDouble(f[2]),
                         Double.parseDouble(f[3]), Double.parseDouble(f[4]), Double.valueOf(f[5])),
                     false);
-                list.add(new Entry(item, words(item.name())));
+                Set<String> tags = f[7].isBlank() ? Set.of() : Set.of(f[7].trim().split("\\|"));
+                list.add(new Entry(item, words(item.name()), tags));
             }
         } catch (IOException e) {
             throw new UncheckedIOException(e);
         }
         this.entries = List.copyOf(list);
+        Map<String, Entry> map = new HashMap<>();
+        for (Entry e : entries) map.put(String.join(" ", e.words()), e);
+        this.byName = Map.copyOf(map);
     }
 
     public int size() {
         return entries.size();
+    }
+
+    /** Tutti gli alimenti, nell'ordine del file. */
+    public List<FoodItem> all() {
+        return entries.stream().map(Entry::item).toList();
+    }
+
+    /** Alimento con questo nome, senza badare a maiuscole, accenti e punteggiatura. */
+    public Optional<FoodItem> find(String name) {
+        return Optional.ofNullable(byName.get(String.join(" ", words(name)))).map(Entry::item);
+    }
+
+    /** Etichette dell'alimento (MEAT, DAIRY, GLUTEN...); vuote se non esiste. */
+    public Set<String> tagsOf(String name) {
+        Entry e = byName.get(String.join(" ", words(name)));
+        return e == null ? Set.of() : e.tags();
     }
 
     /**

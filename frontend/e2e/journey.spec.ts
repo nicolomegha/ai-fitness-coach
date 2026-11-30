@@ -199,12 +199,24 @@ test('diario alimentare: aggiunge un alimento di base, confronta con gli obietti
   await onboarding.getByText('Mantenermi', { exact: true }).click();
   await onboarding.getByText('Principiante', { exact: true }).click();
   await onboarding.locator('.choices.days').getByText('2', { exact: true }).click();
+  // Preferenze per il menu consigliato.
+  await onboarding.getByText('Vegetariana', { exact: true }).click();
+  await onboarding.getByText('Glutine', { exact: true }).click();
+  await onboarding.getByText('3 pasti', { exact: true }).click();
   await onboarding.getByRole('button', { name: /Salva profilo/ }).click();
   await expect(page.getByRole('heading', { name: 'I tuoi dati' })).toBeVisible();
+  await expect(page.locator('.stats').filter({ hasText: 'Alimentazione' })).toContainText('Vegetariana · senza glutine · 3 pasti al giorno');
 
   await page.getByRole('navigation', { name: 'Sezioni' }).getByRole('button', { name: 'Alimentazione' }).click();
   await expect(page.getByRole('heading', { name: 'Alimentazione' })).toBeVisible();
   await expect(page.locator('.day-progress')).toContainText('obiettivo');
+
+  // Scheda del menu settimanale (non lo generiamo: con una chiave Groq consumerebbe la quota).
+  await page.getByRole('tab', { name: /Menu settimanale/ }).click();
+  await expect(page.getByRole('region', { name: 'Menu settimanale' })).toContainText('Un menu di 7 giorni');
+  await expect(page.getByRole('button', { name: /Crea il mio menu/ })).toBeVisible();
+  await expectNoHorizontalOverflow(page);
+  await page.getByRole('tab', { name: /Diario/ }).click();
 
   // Ricerca negli alimenti di base (nessun servizio esterno necessario) e porzione proposta.
   const lunch = page.getByRole('region', { name: 'Pranzo' });

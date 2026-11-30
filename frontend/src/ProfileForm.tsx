@@ -3,13 +3,18 @@ import { ArrowRight } from 'lucide-react';
 import { statusOf } from './auth';
 import {
   ACTIVITY_LEVELS,
+  DIET_TYPES,
+  EXCLUSIONS,
   GOALS,
   LEVELS,
   LIMITS,
+  MEALS_PER_DAY,
   SEXES,
   ageFrom,
   yearsAgoIso,
   type ActivityLevel,
+  type DietType,
+  type Exclusion,
   type FitnessProfile,
   type Goal,
   type Level,
@@ -34,6 +39,9 @@ export function ProfileForm({ initial, onSubmit, onCancel }: Props) {
   const [days, setDays] = useState<number | null>(initial?.trainingDaysPerWeek ?? null);
   const [sex, setSex] = useState<Sex | ''>(initial?.sex ?? '');
   const [activity, setActivity] = useState<ActivityLevel | ''>(initial?.activityLevel ?? '');
+  const [diet, setDiet] = useState<DietType>(initial?.dietType ?? 'OMNIVORE');
+  const [excluded, setExcluded] = useState<Exclusion[]>(initial?.excludedFoods ?? []);
+  const [meals, setMeals] = useState<number>(initial?.mealsPerDay ?? 4);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
 
@@ -65,6 +73,10 @@ export function ProfileForm({ initial, onSubmit, onCancel }: Props) {
         trainingDaysPerWeek: days,
         sex,
         activityLevel: activity,
+        dietType: diet,
+        // Ordine fisso: lo stesso del backend.
+        excludedFoods: EXCLUSIONS.map(o => o.value).filter(v => excluded.includes(v)),
+        mealsPerDay: meals,
       });
     } catch (err) {
       setError(
@@ -198,6 +210,53 @@ export function ProfileForm({ initial, onSubmit, onCancel }: Props) {
             <label key={n} className="choice">
               <input type="radio" name="days" value={n} checked={days === n} onChange={() => setDays(n)} />
               <span>{n}</span>
+            </label>
+          ))}
+        </div>
+      </fieldset>
+
+      <h3 className="form-section">Alimentazione</h3>
+      <p className="hint">Per il menu settimanale consigliato: puoi cambiarle quando vuoi.</p>
+
+      <fieldset>
+        <legend>Tipo di dieta</legend>
+        <div className="choices two">
+          {DIET_TYPES.map(o => (
+            <label key={o.value} className="choice">
+              <input type="radio" name="diet" value={o.value} checked={diet === o.value} onChange={() => setDiet(o.value)} />
+              <span>{o.label}</span>
+            </label>
+          ))}
+        </div>
+      </fieldset>
+
+      <fieldset>
+        <legend>Da escludere (allergie o intolleranze)</legend>
+        <div className="choices exclusions">
+          {EXCLUSIONS.map(o => (
+            <label key={o.value} className="choice">
+              <input
+                type="checkbox"
+                name="excluded"
+                value={o.value}
+                checked={excluded.includes(o.value)}
+                onChange={e =>
+                  setExcluded(list => (e.target.checked ? [...list, o.value] : list.filter(x => x !== o.value)))
+                }
+              />
+              <span>{o.label}</span>
+            </label>
+          ))}
+        </div>
+      </fieldset>
+
+      <fieldset>
+        <legend>Pasti al giorno</legend>
+        <div className="choices">
+          {MEALS_PER_DAY.map(n => (
+            <label key={n} className="choice">
+              <input type="radio" name="meals" value={n} checked={meals === n} onChange={() => setMeals(n)} />
+              <span>{n} pasti</span>
             </label>
           ))}
         </div>

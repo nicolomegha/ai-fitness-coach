@@ -69,6 +69,42 @@ public class FitnessProfile {
     @Column(name = "activity_level", length = 20)
     private String activityLevel;
 
+    /** OMNIVORE, PESCATARIAN, VEGETARIAN, VEGAN. */
+    @Column(name = "diet_type", nullable = false, length = 20)
+    private String dietType = "OMNIVORE";
+
+    /** Codici separati da virgola (LACTOSE, GLUTEN, NUTS, EGGS, FISH, SHELLFISH, SOY); vuoto se nessuno. */
+    @Column(name = "excluded_foods", nullable = false, length = 100)
+    private String excludedFoods = "";
+
+    @Column(name = "meals_per_day", nullable = false)
+    private Integer mealsPerDay = 4;
+
+    public String getDietType() {
+        return dietType;
+    }
+
+    public void setDietType(String dietType) {
+        this.dietType = dietType;
+    }
+
+    public java.util.List<String> getExcludedFoods() {
+        return excludedFoods == null || excludedFoods.isBlank() ? java.util.List.of()
+            : java.util.List.of(excludedFoods.split(","));
+    }
+
+    public void setExcludedFoods(java.util.List<String> codes) {
+        this.excludedFoods = codes == null ? "" : String.join(",", new java.util.TreeSet<>(codes));
+    }
+
+    public Integer getMealsPerDay() {
+        return mealsPerDay;
+    }
+
+    public void setMealsPerDay(Integer mealsPerDay) {
+        this.mealsPerDay = mealsPerDay;
+    }
+
     public String getSex() {
         return sex;
     }

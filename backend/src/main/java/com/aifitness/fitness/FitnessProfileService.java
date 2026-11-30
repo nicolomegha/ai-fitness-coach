@@ -90,6 +90,10 @@ public class FitnessProfileService {
         );
         profile.setSex(request.sex());
         profile.setActivityLevel(request.activityLevel());
+        // Preferenze alimentari facoltative: se non arrivano restano quelle già salvate.
+        if (request.dietType() != null) profile.setDietType(request.dietType());
+        if (request.excludedFoods() != null) profile.setExcludedFoods(request.excludedFoods());
+        if (request.mealsPerDay() != null) profile.setMealsPerDay(request.mealsPerDay());
 
         FitnessProfile saved = profiles.saveAndFlush(profile);
 

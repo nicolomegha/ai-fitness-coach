@@ -311,3 +311,30 @@ select:focus{border-color:#b4f277}
   .chat-launcher-label{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
   .chat-launcher.open{display:none}
 }
+.form-section{font:800 17px Manrope;margin:28px 0 0;padding-top:20px;border-top:1px solid #24342a}
+.form-section+.hint{margin-top:4px}
+.choices.exclusions{grid-template-columns:repeat(auto-fill,minmax(110px,1fr))}
+.choice input[type=checkbox]:checked+span{border-color:#b4f277;background:#1f3324;color:#e9f1ec;font-weight:700}
+.choice input[type=checkbox]:focus-visible+span{outline:2px solid #b4f277;outline-offset:2px}
+
+/* Menu settimanale */
+.nutrition-tabs{width:max-content;max-width:100%}
+.nutrition-tabs button{display:flex;align-items:center;gap:6px}
+.meal-plan h3{display:flex;align-items:center;gap:8px}
+.day-picker{margin-top:14px;flex-wrap:wrap}
+.day-picker button{position:relative;display:flex;align-items:center;gap:4px;padding:8px 10px}
+.day-picker button svg{color:#b4f277}
+.today-dot{position:absolute;top:4px;right:4px;width:6px;height:6px;border-radius:50%;background:#b4f277}
+.plan-day-head{display:grid;gap:4px;margin:14px 0 4px}
+.plan-day-head .tile-sub{flex-wrap:wrap;font-variant-numeric:tabular-nums}
+.plan-meals{display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:10px;margin-top:10px}
+.plan-meal{display:grid;align-content:start;gap:8px;padding:12px 14px;border:1px solid #24342a;border-radius:12px;background:#0b1610}
+.plan-meal-head{display:flex;justify-content:space-between;align-items:baseline;gap:8px}
+.plan-meal h4{margin:0;font-size:14.5px}
+.plan-meal ul{list-style:none;margin:0;padding:0;display:grid;gap:5px}
+.plan-meal li{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:8px;align-items:baseline;font-size:13px}
+.plan-meal li>span:first-child{overflow-wrap:anywhere}
+.plan-food-grams{font-weight:700;font-variant-numeric:tabular-nums}
+.plan-meal .tile-action{margin-top:2px}
+.plan-meal .tile-action:disabled{opacity:1;border-color:#3f5e33;color:#b4f277;cursor:default}
+@media(max-width:620px){.nutrition-tabs{width:100%}.nutrition-tabs button{flex:1;justify-content:center}.day-picker button{padding:8px 7px;font-size:12px}}

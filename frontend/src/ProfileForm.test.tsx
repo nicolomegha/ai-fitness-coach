@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 import { ProfileForm } from './ProfileForm';
@@ -25,6 +25,9 @@ const saved: FitnessProfile = {
   trainingDaysPerWeek: 5,
   sex: 'FEMALE',
   activityLevel: 'ACTIVE',
+  dietType: 'VEGETARIAN',
+  excludedFoods: ['GLUTEN'],
+  mealsPerDay: 3,
   createdAt: '2026-01-01T00:00:00Z',
   updatedAt: '2026-01-01T00:00:00Z',
 };
@@ -52,6 +55,9 @@ describe('ProfileForm', () => {
       trainingDaysPerWeek: 3,
       sex: 'MALE',
       activityLevel: 'LIGHT',
+      dietType: 'OMNIVORE',
+      excludedFoods: [],
+      mealsPerDay: 4,
     });
   });
 
@@ -111,5 +117,26 @@ describe('ProfileForm', () => {
     await user.click(screen.getByRole('radio', { name: /^Molto attiva/ }));
     await user.click(screen.getByRole('button', { name: /Salva modifiche/ }));
     expect(onSubmit).toHaveBeenCalledWith(expect.objectContaining({ sex: 'MALE', activityLevel: 'VERY_ACTIVE' }));
+  });
+
+  it("preferenze alimentari: parte da quelle salvate e invia le modifiche", async () => {
+    const onSubmit = vi.fn().mockResolvedValue(undefined);
+    render(<ProfileForm initial={saved} onSubmit={onSubmit} />);
+    const user = userEvent.setup();
+
+    expect(screen.getByRole("radio", { name: "Vegetariana" })).toBeChecked();
+    expect(screen.getByRole("checkbox", { name: "Glutine" })).toBeChecked();
+    expect(screen.getByRole("group", { name: "Pasti al giorno" })).toBeInTheDocument();
+
+    await user.click(screen.getByRole("radio", { name: "Vegana" }));
+    await user.click(screen.getByRole("checkbox", { name: "Soia" }));
+    await user.click(screen.getByRole("checkbox", { name: "Lattosio" }));
+    await user.click(screen.getByRole("checkbox", { name: "Glutine" }));
+    await user.click(screen.getByRole("radio", { name: "5 pasti" }));
+    await user.click(screen.getByRole("button", { name: /Salva modifiche/ }));
+
+    expect(onSubmit).toHaveBeenCalledWith(expect.objectContaining({
+      dietType: "VEGAN", excludedFoods: ["LACTOSE", "SOY"], mealsPerDay: 5,
+    }));
   });
 });
