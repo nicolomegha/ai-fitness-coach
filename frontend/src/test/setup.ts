@@ -13,12 +13,12 @@ class ResizeObserverStub {
 globalThis.ResizeObserver ??= ResizeObserverStub as unknown as typeof ResizeObserver;
 
 /** Errore HTTP come lo produrrebbe axios, per simulare le risposte del backend. */
-export function httpError(status: number): AxiosError {
+export function httpError(status: number, data: object = {}): AxiosError {
   return new AxiosError(`HTTP ${status}`, String(status), undefined, undefined, {
     status,
     statusText: '',
     headers: {},
     config: { headers: new AxiosHeaders() },
-    data: {},
+    data,
   });
 }

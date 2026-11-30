@@ -1,6 +1,7 @@
 import { LogOut, UserRound } from 'lucide-react';
 import type { Session } from './auth';
 import { PrivacySection } from './PrivacySection';
+import { ChangePasswordForm } from './AccountSecurity';
 import { ProfilePanel } from './ProfilePanel';
 import { TargetsCard } from './TargetsCard';
 
@@ -10,6 +11,7 @@ type Props = {
   onLogout: () => void;
   onHealthConsentRevoked?: () => void;
   onDeleted?: () => void;
+  onSessionChange?: (next: Session) => void;
   dataVersion?: number;
   onDataChange?: () => void;
 };
@@ -21,6 +23,7 @@ export function ProfilePage({
   onLogout,
   onHealthConsentRevoked = () => {},
   onDeleted = onLogout,
+  onSessionChange = () => {},
   dataVersion = 0,
   onDataChange,
 }: Props) {
@@ -50,7 +53,8 @@ export function ProfilePage({
           <p className="account-email" title={session.email}>
             <UserRound size={16} aria-hidden="true" /> <span>{session.email}</span>
           </p>
-          <p className="muted">La sessione dura 60 minuti; poi ti verrà chiesto di accedere di nuovo.</p>
+          <p className="muted">Resti connesso su questo dispositivo fino a 30 giorni. "Esci" chiude la sessione.</p>
+          <ChangePasswordForm session={session} onChanged={onSessionChange} onUnauthorized={onUnauthorized} />
           <button type="button" className="secondary compact" onClick={onLogout}>
             <LogOut size={16} /> Esci
           </button>

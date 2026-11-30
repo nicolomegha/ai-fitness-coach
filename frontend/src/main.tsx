@@ -9,7 +9,20 @@ import { Dashboard } from './Dashboard';
 import { HomePage, type View } from './HomePage';
 import { NutritionPage } from './NutritionPage';
 import { TrainingPage } from './TrainingPage';
-import { CONSENT_REQUIRED, clearSession, loadSession, saveSession, statusOf, type Session } from './auth';
+import {
+  CONSENT_REQUIRED,
+  SESSION_REFRESHED,
+  clearSession,
+  fetchMe,
+  loadSession,
+  logoutRemote,
+  refreshSession,
+  saveSession,
+  statusOf,
+  verifyEmail,
+  type Session,
+} from './auth';
+import { ResetPasswordPanel, VerifyEmailBanner } from './AccountSecurity';
 import { ConsentGate } from './ConsentGate';
 import { PrivacyLink } from './PrivacyPolicy';
 import { fetchConsents, isValid, type ConsentStatus } from './privacy';
@@ -25,16 +38,76 @@ const VIEWS: { value: View; label: string; icon: React.ReactNode }[] = [
 
 function App() {
   const [session, setSession] = useState<Session | null>(() => loadSession());
+  // Senza token nella scheda si prova a riprendere la sessione dal cookie di rinnovo (resta per 30 giorni).
+  const [restoring, setRestoring] = useState(() => session === null);
   const [notice, setNotice] = useState<string>();
+  // Link ricevuti per email: ?reset=... (nuova password) e ?verify=... (conferma dell'indirizzo).
+  const [resetToken, setResetToken] = useState<string | null>(() => linkParam('reset'));
   // Incrementato a ogni modifica di profilo o misurazioni: dashboard e profilo si ricaricano a vicenda.
   const [dataVersion, setDataVersion] = useState(0);
   const handleDataChange = useCallback(() => setDataVersion(v => v + 1), []);
 
   const logout = useCallback((reason?: string) => {
+    void logoutRemote();
     clearSession();
     setSession(null);
     setNotice(reason);
   }, []);
+
+  useEffect(() => {
+    if (!restoring) return;
+    let cancelled = false;
+    refreshSession()
+      .then(s => !cancelled && setSession(s))
+      .catch(() => {
+        // Nessuna sessione da riprendere: si mostra l'accesso.
+      })
+      .finally(() => !cancelled && setRestoring(false));
+    return () => {
+      cancelled = true;
+    };
+  }, [restoring]);
+
+  // Rinnovi fatti altrove (es. dopo un 401 durante una richiesta): il nuovo token arriva a tutta l'app.
+  useEffect(() => {
+    const onRefresh = (e: Event) => setSession((e as CustomEvent<Session>).detail);
+    window.addEventListener(SESSION_REFRESHED, onRefresh);
+    return () => window.removeEventListener(SESSION_REFRESHED, onRefresh);
+  }, []);
+
+  // Stato di verifica dell'email (per l'avviso); si aggiorna anche aprendo il link di conferma.
+  const [emailVerified, setEmailVerified] = useState<boolean | null>(null);
+  const [verifyNotice, setVerifyNotice] = useState<{ kind: 'info' | 'error'; text: string } | null>(null);
+  useEffect(() => {
+    const token = linkParam('verify');
+    if (!token) return;
+    clearLinkParams();
+    verifyEmail(token)
+      .then(() => {
+        setEmailVerified(true);
+        setVerifyNotice({ kind: 'info', text: 'Email confermata. Grazie!' });
+      })
+      .catch(() => setVerifyNotice({ kind: 'error', text: 'Il link di conferma non è valido o è scaduto. Puoi chiederne uno nuovo dall\'avviso in alto dopo l\'accesso.' }));
+  }, []);
+  const sessionToken = session?.token;
+  const sessionUser = session?.id;
+  useEffect(() => {
+    if (!sessionToken) {
+      setEmailVerified(null);
+      return;
+    }
+    let cancelled = false;
+    fetchMe(sessionToken)
+      .then(me => !cancelled && setEmailVerified(v => v === true || me.emailVerified))
+      .catch(() => {
+        // L'avviso è secondario: in caso di errore non si mostra.
+      });
+    return () => {
+      cancelled = true;
+    };
+    // Solo al cambio di utente, non a ogni rinnovo del token.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [sessionUser]);
 
   const handleUnauthorized = useCallback(
     () => logout('La sessione non è più valida. Accedi di nuovo.'),
@@ -46,6 +119,12 @@ function App() {
     setNotice(undefined);
     setSession(next);
   }
+
+  /** Nuova sessione dopo il cambio password (le altre sono state chiuse). */
+  const handleSessionChange = useCallback((next: Session) => {
+    saveSession(next);
+    setSession(next);
+  }, []);
 
   const [view, setView] = useState<View>(() => {
     try {
@@ -93,12 +172,14 @@ function App() {
   }, [recheckConsents]);
   const needsConsent = consents !== null && !isValid(consents.healthData);
 
-  // Chiude la sessione allo scadere del token.
+  // Rinnova il token di accesso un minuto prima della scadenza; se non si può, la sessione è finita.
   useEffect(() => {
     if (!session) return;
     const timer = setTimeout(
-      () => logout('La sessione è scaduta. Accedi di nuovo.'),
-      Math.max(0, session.expiresAt - Date.now()),
+      () => {
+        refreshSession().catch(() => logout('La sessione è scaduta. Accedi di nuovo.'));
+      },
+      Math.max(0, session.expiresAt - Date.now() - 60_000),
     );
     return () => clearTimeout(timer);
   }, [session, logout]);
@@ -120,7 +201,33 @@ function App() {
           <span className="tag">EARLY ACCESS · v0.1</span>
         )}
       </header>
-      {session && needsConsent ? (
+      {verifyNotice && (
+        <div role={verifyNotice.kind === 'error' ? 'alert' : 'status'} className={`status ${verifyNotice.kind} app-notice`}>
+          {verifyNotice.text}
+        </div>
+      )}
+      {resetToken ? (
+        <main className="consent-gate">
+          <ResetPasswordPanel
+            token={resetToken}
+            onDone={() => {
+              clearLinkParams();
+              setResetToken(null);
+              clearSession();
+              setSession(null);
+              setNotice('Password aggiornata. Accedi con la nuova password.');
+            }}
+            onCancel={() => {
+              clearLinkParams();
+              setResetToken(null);
+            }}
+          />
+        </main>
+      ) : restoring ? (
+        <main className="consent-gate" aria-busy="true">
+          <p className="muted">Caricamento…</p>
+        </main>
+      ) : session && needsConsent ? (
         <ConsentGate
           session={session}
           status={consents!}
@@ -130,6 +237,7 @@ function App() {
         />
       ) : session ? (
         <>
+          {emailVerified === false && <VerifyEmailBanner session={session} onUnauthorized={handleUnauthorized} />}
           <nav className="app-nav" aria-label="Sezioni">
             {VIEWS.map(v => (
               <button
@@ -162,6 +270,7 @@ function App() {
               onLogout={() => logout()}
               onHealthConsentRevoked={recheckConsents}
               onDeleted={() => logout('Account e dati eliminati.')}
+              onSessionChange={handleSessionChange}
               dataVersion={dataVersion}
               onDataChange={handleDataChange}
             />
@@ -203,6 +312,23 @@ function App() {
       </footer>
     </div>
   );
+}
+
+function linkParam(name: string): string | null {
+  try {
+    return new URLSearchParams(window.location.search).get(name);
+  } catch {
+    return null;
+  }
+}
+
+/** Toglie i token dall'indirizzo, così non restano nella cronologia né in un eventuale link condiviso. */
+function clearLinkParams() {
+  try {
+    window.history.replaceState(null, '', window.location.pathname);
+  } catch {
+    // Ignora.
+  }
 }
 
 createRoot(document.getElementById('root')!).render(

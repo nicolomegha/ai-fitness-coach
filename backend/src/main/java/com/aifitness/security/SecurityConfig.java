@@ -41,7 +41,14 @@ public class SecurityConfig {
                         // Registrazione e login pubblici
                         .requestMatchers(
                                 "/api/v1/auth/register",
-                                "/api/v1/auth/login"
+                                "/api/v1/auth/login",
+                                // Il cookie di rinnovo sostituisce il token: niente Bearer
+                                "/api/v1/auth/refresh",
+                                "/api/v1/auth/logout",
+                                // Link ricevuti per email
+                                "/api/v1/auth/verify-email",
+                                "/api/v1/auth/password/forgot",
+                                "/api/v1/auth/password/reset"
                         ).permitAll()
                         .requestMatchers(
                                 "/actuator/health"
@@ -57,6 +64,8 @@ public class SecurityConfig {
                                 "/api/v1/users/me",
                                 "/api/v1/users/me/consents",
                                 "/api/v1/users/me/export",
+                                "/api/v1/users/me/password",
+                                "/api/v1/users/me/verification",
                                 "/api/v1/fitness/profile",
                                 "/api/v1/fitness/targets",
                                 "/api/v1/nutrition/**",

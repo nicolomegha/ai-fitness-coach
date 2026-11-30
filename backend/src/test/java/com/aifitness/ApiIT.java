@@ -25,10 +25,18 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import org.mockito.ArgumentCaptor;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.atLeastOnce;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
 import org.testcontainers.containers.PostgreSQLContainer;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 
+import com.aifitness.mail.Mailer;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 
@@ -54,7 +62,13 @@ class ApiIT {
         registry.add("app.food.search-url", () -> "http://127.0.0.1:9");
         registry.add("app.food.product-url", () -> "http://127.0.0.1:9");
         registry.add("app.chat.groq-api-key", () -> "");
+        // Molti utenti dallo stesso indirizzo: il limite alle registrazioni non deve fermare i test.
+        registry.add("app.auth.registrations-per-ip-hour", () -> "10000");
     }
+
+    /** Nessuna email parte davvero: si leggono i link dai messaggi che l'app avrebbe inviato. */
+    @MockitoBean
+    private Mailer mailer;
 
     private static final String PASSWORD = "UnaPasswordLunga123!";
 
@@ -73,13 +87,13 @@ class ApiIT {
     void migrationsProduceExpectedSchema() {
         List<String> versions = jdbc.queryForList(
             "select version from flyway_schema_history where success order by installed_rank", String.class);
-        assertEquals(List.of("1", "2", "3", "4", "5", "6", "7", "8", "9", "10"), versions);
+        assertEquals(List.of("1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11"), versions);
 
         List<String> tables = jdbc.queryForList(
             "select table_name from information_schema.tables where table_schema = 'public' "
                 + "and table_name <> 'flyway_schema_history' order by table_name", String.class);
         assertEquals(List.of("body_measurements", "coach_advice", "consents", "fitness_profiles", "food_entries", "meal_plans",
-            "training_plans", "users", "workout_sets", "workouts"), tables);
+            "one_time_tokens", "refresh_tokens", "training_plans", "users", "workout_sets", "workouts"), tables);
     }
 
     // ---------------------------------------------------------------- auth
@@ -686,6 +700,125 @@ class ApiIT {
                 Integer.class, userId);
             assertEquals(0, left, table);
         }
+    }
+
+    @Test
+    void emailVerificationSessionsAndPasswordRecovery() throws Exception {
+        when(mailer.send(anyString(), anyString(), anyString())).thenReturn(true);
+        String email = uniqueEmail();
+        assertEquals(201, register(email).getStatusCode().value());
+        String verify = linkToken(email, "verify");
+
+        // Login: token di accesso nel corpo, token di rinnovo solo nel cookie HttpOnly.
+        ResponseEntity<String> login = call(HttpMethod.POST, "/api/v1/auth/login",
+            Map.of("email", email, "password", PASSWORD), null);
+        assertEquals(false, body(login).get("emailVerified").asBoolean());
+        String refresh1 = refreshCookie(login);
+        String access1 = body(login).get("accessToken").asText();
+        assertEquals(false, body(call(HttpMethod.GET, "/api/v1/users/me", null, access1)).get("emailVerified").asBoolean());
+
+        // Verifica dell'email dal link; il link vale una volta sola.
+        assertEquals(204, call(HttpMethod.POST, "/api/v1/auth/verify-email", Map.of("token", verify), null).getStatusCode().value());
+        assertEquals(400, call(HttpMethod.POST, "/api/v1/auth/verify-email", Map.of("token", verify), null).getStatusCode().value());
+        assertEquals(true, body(call(HttpMethod.GET, "/api/v1/users/me", null, access1)).get("emailVerified").asBoolean());
+        assertEquals(409, call(HttpMethod.POST, "/api/v1/users/me/verification", null, access1).getStatusCode().value());
+
+        // Rinnovo: il cookie cambia a ogni uso.
+        ResponseEntity<String> renewed = withCookie(HttpMethod.POST, "/api/v1/auth/refresh", refresh1);
+        assertEquals(200, renewed.getStatusCode().value());
+        String refresh2 = refreshCookie(renewed);
+        assertTrue(!refresh2.equals(refresh1));
+        // Riuso del vecchio cookie (copiato da qualcuno): rifiutato e chiusa anche la sessione nata da lì.
+        assertEquals(401, withCookie(HttpMethod.POST, "/api/v1/auth/refresh", refresh1).getStatusCode().value());
+        assertEquals(401, withCookie(HttpMethod.POST, "/api/v1/auth/refresh", refresh2).getStatusCode().value());
+
+        // Recupero password: stessa risposta per email esistenti e non.
+        ResponseEntity<String> otherLogin = call(HttpMethod.POST, "/api/v1/auth/login", Map.of("email", email, "password", PASSWORD), null);
+        String otherRefresh = refreshCookie(otherLogin);
+        String otherAccess = body(otherLogin).get("accessToken").asText();
+        assertEquals(202, call(HttpMethod.POST, "/api/v1/auth/password/forgot", Map.of("email", uniqueEmail()), null).getStatusCode().value());
+        assertEquals(202, call(HttpMethod.POST, "/api/v1/auth/password/forgot", Map.of("email", email.toUpperCase()), null).getStatusCode().value());
+        String reset = linkToken(email, "reset");
+        Thread.sleep(1100); // i JWT hanno l'emissione al secondo: il cambio deve essere successivo
+        assertEquals(204, call(HttpMethod.POST, "/api/v1/auth/password/reset",
+            Map.of("token", reset, "password", "NuovaPassword-2026!"), null).getStatusCode().value());
+        assertEquals(400, call(HttpMethod.POST, "/api/v1/auth/password/reset",
+            Map.of("token", reset, "password", "AltraPassword-2026!"), null).getStatusCode().value());
+
+        // Dopo il cambio: sessioni precedenti chiuse, token di accesso vecchi rifiutati, vecchia password non valida.
+        ResponseEntity<String> revoked = call(HttpMethod.GET, "/api/v1/users/me", null, otherAccess);
+        assertEquals(401, revoked.getStatusCode().value());
+        assertEquals("SESSION_REVOKED", body(revoked).get("error").asText());
+        assertEquals(401, withCookie(HttpMethod.POST, "/api/v1/auth/refresh", otherRefresh).getStatusCode().value());
+        assertEquals(401, call(HttpMethod.POST, "/api/v1/auth/login", Map.of("email", email, "password", PASSWORD), null)
+            .getStatusCode().value());
+        ResponseEntity<String> fresh = call(HttpMethod.POST, "/api/v1/auth/login",
+            Map.of("email", email, "password", "NuovaPassword-2026!"), null);
+        assertEquals(200, fresh.getStatusCode().value());
+
+        // Cambio dal profilo: serve la password attuale; la sessione corrente continua con token nuovi.
+        String token = body(fresh).get("accessToken").asText();
+        assertEquals(403, call(HttpMethod.POST, "/api/v1/users/me/password",
+            Map.of("currentPassword", "sbagliata", "newPassword", "TerzaPassword-2026!"), token).getStatusCode().value());
+        Thread.sleep(1100);
+        ResponseEntity<String> changed = call(HttpMethod.POST, "/api/v1/users/me/password",
+            Map.of("currentPassword", "NuovaPassword-2026!", "newPassword", "TerzaPassword-2026!"), token);
+        assertEquals(200, changed.getStatusCode().value());
+        assertEquals(401, call(HttpMethod.GET, "/api/v1/users/me", null, token).getStatusCode().value());
+        assertEquals(200, call(HttpMethod.GET, "/api/v1/users/me", null, body(changed).get("accessToken").asText())
+            .getStatusCode().value());
+        assertEquals(200, withCookie(HttpMethod.POST, "/api/v1/auth/refresh", refreshCookie(changed)).getStatusCode().value());
+
+        // Esci: il cookie non vale più.
+        ResponseEntity<String> again = call(HttpMethod.POST, "/api/v1/auth/login",
+            Map.of("email", email, "password", "TerzaPassword-2026!"), null);
+        String last = refreshCookie(again);
+        assertEquals(204, withCookie(HttpMethod.POST, "/api/v1/auth/logout", last).getStatusCode().value());
+        assertEquals(401, withCookie(HttpMethod.POST, "/api/v1/auth/refresh", last).getStatusCode().value());
+    }
+
+    @Test
+    void loginIsBlockedAfterRepeatedFailures() throws Exception {
+        String email = uniqueEmail();
+        register(email);
+        for (int i = 0; i < 5; i++) {
+            assertEquals(401, call(HttpMethod.POST, "/api/v1/auth/login",
+                Map.of("email", email, "password", "sbagliata-" + i), null).getStatusCode().value());
+        }
+        ResponseEntity<String> blocked = call(HttpMethod.POST, "/api/v1/auth/login", Map.of("email", email, "password", PASSWORD), null);
+        assertEquals(429, blocked.getStatusCode().value());
+        assertEquals("TOO_MANY_ATTEMPTS", body(blocked).get("error").asText());
+        assertTrue(Long.parseLong(blocked.getHeaders().getFirst(HttpHeaders.RETRY_AFTER)) > 800);
+    }
+
+    /** Token dall'ultima email con quel tipo di link inviata a {@code email}. */
+    private String linkToken(String email, String kind) {
+        ArgumentCaptor<String> text = ArgumentCaptor.forClass(String.class);
+        verify(mailer, atLeastOnce()).send(eq(email), anyString(), text.capture());
+        java.util.regex.Pattern p = java.util.regex.Pattern.compile("\\?" + kind + "=([A-Za-z0-9_-]+)");
+        String found = null;
+        for (String t : text.getAllValues()) {
+            java.util.regex.Matcher m = p.matcher(t);
+            if (m.find()) found = m.group(1);
+        }
+        if (found == null) throw new AssertionError("Nessun link " + kind + " inviato a " + email);
+        return found;
+    }
+
+    private static String refreshCookie(ResponseEntity<String> res) {
+        for (String c : res.getHeaders().getOrEmpty(HttpHeaders.SET_COOKIE)) {
+            if (c.startsWith("formaai_refresh=")) {
+                assertTrue(c.contains("HttpOnly") && c.contains("SameSite=Strict"), c);
+                return c.substring("formaai_refresh=".length(), c.indexOf(';'));
+            }
+        }
+        throw new AssertionError("Cookie di rinnovo mancante");
+    }
+
+    private ResponseEntity<String> withCookie(HttpMethod method, String path, String refresh) {
+        HttpHeaders headers = new HttpHeaders();
+        headers.add(HttpHeaders.COOKIE, "formaai_refresh=" + refresh);
+        return http.exchange(path, method, new HttpEntity<>(null, headers), String.class);
     }
 
     // ---------------------------------------------------------------- helper

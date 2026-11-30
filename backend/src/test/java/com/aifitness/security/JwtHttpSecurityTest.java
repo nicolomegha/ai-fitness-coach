@@ -33,6 +33,10 @@ import com.aifitness.users.UserController;
 })
 class JwtHttpSecurityTest {
 
+    @org.springframework.test.context.bean.override.mockito.MockitoBean
+    private com.aifitness.auth.UserRepository users;
+
+
     @Autowired
     private MockMvc mockMvc;
 

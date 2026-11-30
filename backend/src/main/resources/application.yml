@@ -13,6 +13,20 @@ spring:
   flyway:
     enabled: true
 
+  # Server SMTP per le email di servizio. Senza MAIL_HOST le email non partono (lo dice il log).
+  # In sviluppo: Mailpit da docker-compose (MAIL_HOST=localhost, MAIL_PORT=1025, posta su http://localhost:8025).
+  mail:
+    host: ${MAIL_HOST:}
+    port: ${MAIL_PORT:587}
+    username: ${MAIL_USERNAME:}
+    password: ${MAIL_PASSWORD:}
+    properties:
+      mail.smtp.auth: ${MAIL_SMTP_AUTH:false}
+      mail.smtp.starttls.enable: ${MAIL_STARTTLS:false}
+      mail.smtp.connectiontimeout: 5000
+      mail.smtp.timeout: 5000
+      mail.smtp.writetimeout: 5000
+
 server:
   error:
     include-message: never
@@ -21,11 +35,22 @@ server:
 app:
   # Versione dell'informativa privacy in vigore (deve coincidere con POLICY_VERSION in frontend/src/PrivacyPolicy.tsx).
   # Cambiandola, a tutti gli utenti viene chiesto di nuovo il consenso.
+  # Indirizzo del frontend, per i link nelle email (verifica e recupero password)
+  frontend-url: ${FRONTEND_URL:http://localhost:5173}
+  mail:
+    from: ${MAIL_FROM:FormaAI <no-reply@formaai.local>}
+  auth:
+    # Durata della sessione senza bisogno di accedere di nuovo
+    refresh-days: ${REFRESH_DAYS:30}
+    # Cookie di rinnovo solo su HTTPS; i browser lo accettano anche su http://localhost
+    cookie-secure: ${COOKIE_SECURE:true}
+    registrations-per-ip-hour: ${REGISTRATIONS_PER_IP_HOUR:30}
   privacy:
     policy-version: ${PRIVACY_POLICY_VERSION:2026-12-01}
   jwt:
     secret: ${JWT_SECRET}
-    expiration-minutes: 60
+    # Token di accesso brevi: si rinnovano da soli con il cookie di rinnovo (app.auth.refresh-days).
+    expiration-minutes: ${JWT_EXPIRATION_MINUTES:15}
     issuer: ai-fitness-coach
   # Chat con il coach su Groq (API compatibile OpenAI). Senza chiave la chat risponde 503 CHAT_NOT_CONFIGURED;
   # la scheda "consiglio" usa sempre il coach a regole, gratuito e locale.

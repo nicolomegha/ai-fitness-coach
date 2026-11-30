@@ -27,6 +27,10 @@ class UserControllerSecurityTest {
     @MockitoBean
     private JwtDecoder jwtDecoder;
 
+    @org.springframework.test.context.bean.override.mockito.MockitoBean
+    private com.aifitness.auth.UserRepository users;
+
+
     @Test
     void shouldRejectRequestWithoutJwt() throws Exception {
 
