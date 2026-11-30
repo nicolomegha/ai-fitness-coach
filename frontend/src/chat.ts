@@ -1,9 +1,33 @@
 import axios from 'axios';
 import { api } from './auth';
 
-export type ChatMessage = { role: 'user' | 'assistant'; content: string };
+/** Modifica del menu proposta dal coach; si applica solo dopo la conferma dell'utente. */
+export type MenuChange = {
+  /** 1-7, oppure 0 = tutta la settimana. */
+  day: number;
+  /** BREAKFAST, LUNCH, DINNER, SNACK, oppure null = tutti i pasti. */
+  meal: 'BREAKFAST' | 'LUNCH' | 'DINNER' | 'SNACK' | null;
+  where: string;
+  from: string;
+  to: string;
+  occurrences: number;
+  grams: number;
+};
 
-export type ChatReply = { reply: string; remainingToday: number };
+export type MenuProposal = { reply: string; planId: string; changes: MenuChange[] };
+
+/**
+ * Messaggio della conversazione. Al server vanno solo ruolo e testo; la proposta (e se è stata applicata)
+ * resta nella scheda del browser.
+ */
+export type ChatMessage = {
+  role: 'user' | 'assistant';
+  content: string;
+  proposal?: MenuProposal;
+  proposalState?: 'pending' | 'applied' | 'dismissed';
+};
+
+export type ChatReply = { reply: string; remainingToday: number; proposal?: MenuProposal | null };
 
 export type ChatErrorCode =
   | 'CHAT_NOT_CONFIGURED'
@@ -21,7 +45,7 @@ const MAX_SENT = 40;
 export async function sendChat(token: string, messages: ChatMessage[]): Promise<ChatReply> {
   const { data } = await api.post<ChatReply>(
     '/coach/chat',
-    { messages: messages.slice(-MAX_SENT) },
+    { messages: messages.slice(-MAX_SENT).map(m => ({ role: m.role, content: m.content })) },
     { headers: { Authorization: `Bearer ${token}` }, timeout: 60_000 },
   );
   return data;

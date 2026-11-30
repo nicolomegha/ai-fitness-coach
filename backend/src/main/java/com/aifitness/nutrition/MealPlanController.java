@@ -16,6 +16,7 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 import com.aifitness.chat.ChatModel;
@@ -30,9 +31,11 @@ public class MealPlanController {
     private static final Logger log = LoggerFactory.getLogger(MealPlanController.class);
 
     private final MealPlanService service;
+    private final MealPlanEditor editor;
 
-    public MealPlanController(MealPlanService service) {
+    public MealPlanController(MealPlanService service, MealPlanEditor editor) {
         this.service = service;
+        this.editor = editor;
     }
 
     @GetMapping
@@ -50,6 +53,31 @@ public class MealPlanController {
     public ResponseEntity<List<EntryResponse>> apply(@AuthenticationPrincipal Jwt jwt,
                                                      @RequestBody MealPlanService.ApplyRequest request) {
         return ResponseEntity.status(HttpStatus.CREATED).body(service.apply(userId(jwt), request));
+    }
+
+    /** Alternative per l'alimento {@code item} del pasto {@code meal} (indici) del giorno {@code day}. */
+    @GetMapping("/alternatives")
+    public List<MealPlanEditor.Alternative> alternatives(@AuthenticationPrincipal Jwt jwt, @RequestParam int day,
+                                                         @RequestParam int meal, @RequestParam int item) {
+        return editor.alternatives(userId(jwt), day, meal, item);
+    }
+
+    /** Sostituisce un alimento nel pasto, nel giorno o in tutta la settimana; restituisce il menu aggiornato. */
+    @PostMapping("/swap")
+    public MealPlanService.PlanState swap(@AuthenticationPrincipal Jwt jwt, @RequestBody MealPlanEditor.SwapRequest request) {
+        UUID user = userId(jwt);
+        editor.swap(user, request);
+        return service.state(user);
+    }
+
+    @ExceptionHandler(MealPlanEditor.InvalidSwapException.class)
+    ResponseEntity<Map<String, Object>> invalidSwap() {
+        return ResponseEntity.badRequest().body(Map.of("error", "INVALID_SWAP"));
+    }
+
+    @ExceptionHandler(MealPlanEditor.FoodNotInPlanException.class)
+    ResponseEntity<Map<String, Object>> foodNotInPlan() {
+        return ResponseEntity.status(HttpStatus.NOT_FOUND).body(Map.of("error", "FOOD_NOT_IN_PLAN"));
     }
 
     @ExceptionHandler(MealPlanService.ProfileRequiredException.class)

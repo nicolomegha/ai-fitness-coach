@@ -485,6 +485,26 @@ class ApiIT {
             Map.of("day", 1, "meal", 0, "eatenOn", today.toString()), newUserToken()).getStatusCode().value());
         assertEquals(400, call(HttpMethod.POST, "/api/v1/nutrition/plan/apply",
             Map.of("day", 1, "meal", 0, "eatenOn", today.plusDays(5).toString()), token).getStatusCode().value());
+
+        // "Sostituisci": alternative dello stesso tipo, ammesse dalla dieta, con le stesse calorie.
+        JsonNode lunchFood = days.get(0).get("meals").get(1).get("items").get(0);
+        JsonNode alternatives = body(call(HttpMethod.GET, "/api/v1/nutrition/plan/alternatives?day=1&meal=1&item=0", null, token));
+        assertTrue(alternatives.size() > 0);
+        String replacement = alternatives.get(0).get("name").asText();
+        assertTrue(!alternatives.toString().contains("Petto di pollo"), "vegetariano: niente carne tra le alternative");
+
+        ResponseEntity<String> swapped = call(HttpMethod.POST, "/api/v1/nutrition/plan/swap", Map.of(
+            "planId", plan.get("id").asText(), "from", lunchFood.get("name").asText(), "to", replacement, "day", 1, "meal", "LUNCH"), token);
+        assertEquals(200, swapped.getStatusCode().value());
+        JsonNode newLunch = body(swapped).get("plan").get("content").get("days").get(0).get("meals").get(1);
+        assertTrue(newLunch.toString().contains(replacement), newLunch.toString());
+        assertTrue(!newLunch.toString().contains("\"" + lunchFood.get("name").asText() + "\""));
+
+        // Sostituti non ammessi (carne per un vegetariano) e alimenti assenti dal menu.
+        assertEquals(400, call(HttpMethod.POST, "/api/v1/nutrition/plan/swap", Map.of(
+            "from", replacement, "to", "Petto di pollo", "day", 1, "meal", "LUNCH"), token).getStatusCode().value());
+        assertEquals(404, call(HttpMethod.POST, "/api/v1/nutrition/plan/swap", Map.of(
+            "from", "Gamberi", "to", "Tofu", "day", 0), token).getStatusCode().value());
     }
 
     // ---------------------------------------------------------------- peso unico

@@ -1,8 +1,9 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { MessageCircle, Send, Trash2, X } from 'lucide-react';
-import type { Session } from './auth';
+import { ArrowRight, Check, MessageCircle, Send, Trash2, X } from 'lucide-react';
+import { statusOf, type Session } from './auth';
 import { ChatText } from './ChatText';
-import { MAX_MESSAGE_LENGTH, chatErrorOf, sendChat, type ChatMessage } from './chat';
+import { MAX_MESSAGE_LENGTH, chatErrorOf, sendChat, type ChatMessage, type MenuProposal } from './chat';
+import { MEAL_PLAN_CHANGED, swapFood } from './mealPlan';
 
 type Props = {
   session: Session;
@@ -72,8 +73,11 @@ export function CoachChat({ session, onUnauthorized, onClose, open = true }: Pro
     setBusy(true);
     setNotice(null);
     try {
-      const { reply, remainingToday } = await sendChat(session.token, conversation);
-      setMessages([...conversation, { role: 'assistant', content: reply }]);
+      const { reply, remainingToday, proposal } = await sendChat(session.token, conversation);
+      setMessages([
+        ...conversation,
+        proposal ? { role: 'assistant', content: reply, proposal, proposalState: 'pending' } : { role: 'assistant', content: reply },
+      ]);
       setRemaining(remainingToday);
     } catch (err) {
       const { status, code, retryAfterSeconds } = chatErrorOf(err);
@@ -106,6 +110,43 @@ export function CoachChat({ session, onUnauthorized, onClose, open = true }: Pro
   function clear() {
     setMessages([]);
     setNotice(null);
+  }
+
+  function setProposalState(index: number, proposalState: ChatMessage['proposalState']) {
+    setMessages(list => list.map((m, i) => (i === index ? { ...m, proposalState } : m)));
+  }
+
+  /** Applica al menu le sostituzioni proposte dal coach, una dopo l'altra. */
+  async function applyProposal(index: number) {
+    const proposal = messages[index]?.proposal;
+    if (!proposal) return;
+    setNotice(null);
+    let applied = 0;
+    for (const c of proposal.changes) {
+      try {
+        await swapFood(session.token, proposal.planId, c.from, c.to, c.day, c.meal);
+        applied++;
+      } catch (err) {
+        if (statusOf(err) === 401) {
+          onUnauthorized();
+          return;
+        }
+        // Una sostituzione non più valida (es. già fatta) non blocca le altre.
+      }
+    }
+    if (applied > 0) {
+      setProposalState(index, 'applied');
+      window.dispatchEvent(new Event(MEAL_PLAN_CHANGED));
+    }
+    if (applied < proposal.changes.length) {
+      setNotice({
+        kind: 'error',
+        text:
+          applied === 0
+            ? 'Non sono riuscito ad applicare le modifiche: il menu potrebbe essere cambiato. Rigenera la proposta.'
+            : `Applicate ${applied} modifiche su ${proposal.changes.length}: le altre non erano più valide.`,
+      });
+    }
   }
 
   return (
@@ -145,6 +186,14 @@ export function CoachChat({ session, onUnauthorized, onClose, open = true }: Pro
           <div key={i} className={`bubble ${m.role}`}>
             <span className="sr-only">{m.role === 'user' ? 'Tu:' : 'Coach:'}</span>
             {m.role === 'assistant' ? <ChatText text={m.content} /> : m.content}
+            {m.proposal && (
+              <ProposalCard
+                proposal={m.proposal}
+                state={m.proposalState ?? 'pending'}
+                onApply={() => applyProposal(i)}
+                onDismiss={() => setProposalState(i, 'dismissed')}
+              />
+            )}
           </div>
         ))}
         {busy && (
@@ -202,4 +251,55 @@ function errorNotice(status?: number, code?: string, retryAfterSeconds?: number)
         ? { kind: 'error', text: 'Server non raggiungibile o risposta troppo lenta. Riprova tra poco.' }
         : { kind: 'error', text: 'Il coach non riesce a rispondere in questo momento. Riprova tra poco.' };
   }
+}
+
+/** Modifica del menu proposta dal coach: si applica solo con la conferma dell'utente. */
+function ProposalCard({
+  proposal,
+  state,
+  onApply,
+  onDismiss,
+}: {
+  proposal: MenuProposal;
+  state: 'pending' | 'applied' | 'dismissed';
+  onApply: () => Promise<void>;
+  onDismiss: () => void;
+}) {
+  const [busy, setBusy] = useState(false);
+  return (
+    <div className="proposal" role="group" aria-label="Modifica proposta al menu">
+      <ul>
+        {proposal.changes.map(c => (
+          <li key={`${c.day}-${c.meal}-${c.from}`}>
+            <span className="proposal-where">{c.where}</span>
+            <span>
+              {c.from} <ArrowRight size={12} aria-label="sostituito da" /> <strong>{c.to}</strong> ({Math.round(c.grams)} g)
+              {c.occurrences > 1 && <span className="muted-note"> · {c.occurrences} volte</span>}
+            </span>
+          </li>
+        ))}
+      </ul>
+      {state === 'pending' ? (
+        <div className="proposal-actions">
+          <button
+            type="button"
+            className="tile-action proposal-apply"
+            disabled={busy}
+            onClick={async () => {
+              setBusy(true);
+              await onApply();
+              setBusy(false);
+            }}
+          >
+            <Check size={14} /> {busy ? 'Applico…' : 'Applica al menu'}
+          </button>
+          <button type="button" className="link-button" onClick={onDismiss} disabled={busy}>
+            No, grazie
+          </button>
+        </div>
+      ) : (
+        <p className="muted-note">{state === 'applied' ? 'Modifiche applicate al menu settimanale.' : 'Proposta ignorata.'}</p>
+      )}
+    </div>
+  );
 }

@@ -7,6 +7,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.doReturn;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -32,6 +33,7 @@ import org.mockito.quality.Strictness;
 
 import com.aifitness.auth.User;
 import com.aifitness.coach.CoachService;
+import com.aifitness.coach.CoachEnricher;
 import com.aifitness.fitness.FitnessProfile;
 import com.aifitness.fitness.FitnessProfileRepository;
 import com.aifitness.measurements.BodyMeasurement;
@@ -135,6 +137,42 @@ class ChatServiceTest {
 
         doReturn("ok").when(model).reply(anyString(), anyList());
         assertEquals(2, service.reply(userId, ask("ciao")).remainingToday());
+    }
+
+    /** Assistente del menu finto: menu di oggi fisso e proposta solo per i messaggi che chiedono "pollo". */
+    private ChatService withMenu() {
+        MenuAssistant menu = new MenuAssistant() {
+            @Override public Optional<String> todayMenu(UUID u) { return Optional.of("Lunedì\n- LUNCH (Pranzo): Salmone fresco 150 g\n"); }
+            @Override public boolean hasMenu(UUID u) { return true; }
+            @Override public Optional<Proposal> propose(UUID u, List<ChatMessage> c) {
+                return c.get(c.size() - 1).content().contains("pollo")
+                    ? Optional.of(new Proposal("Ti propongo il pollo.", UUID.randomUUID(),
+                        List.of(new Change(1, "LUNCH", "Lunedì, pranzo", "Salmone fresco", "Petto di pollo", 1, 250))))
+                    : Optional.empty();
+            }
+        };
+        return new ChatService(model, profiles, measurements, CoachEnricher.NONE, menu, Clock.fixed(NOW, ZoneOffset.UTC), 3);
+    }
+
+    @Test
+    void menuChangeRequestsReturnAProposalInsteadOfAReply() {
+        ChatResponse r = withMenu().reply(userId, ask("Sostituisci il salmone di lunedì con il pollo"));
+
+        assertEquals("Ti propongo il pollo.", r.reply());
+        assertEquals("Petto di pollo", r.proposal().changes().get(0).to());
+        assertEquals(2, r.remainingToday()); // conta come un messaggio
+        verify(model, never()).reply(anyString(), anyList());
+    }
+
+    @Test
+    void theCoachSeesTodaysMenu() {
+        ChatResponse r = withMenu().reply(userId, ask("Cosa mangio a pranzo?"));
+
+        assertEquals(null, r.proposal());
+        ArgumentCaptor<String> system = ArgumentCaptor.forClass(String.class);
+        verify(model).reply(system.capture(), anyList());
+        assertTrue(system.getValue().contains("Menu consigliato di oggi"));
+        assertTrue(system.getValue().contains("Salmone fresco 150 g"));
     }
 
     private static FitnessProfile profile() {

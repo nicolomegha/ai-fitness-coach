@@ -338,3 +338,21 @@ select:focus{border-color:#b4f277}
 .plan-meal .tile-action{margin-top:2px}
 .plan-meal .tile-action:disabled{opacity:1;border-color:#3f5e33;color:#b4f277;cursor:default}
 @media(max-width:620px){.nutrition-tabs{width:100%}.nutrition-tabs button{flex:1;justify-content:center}.day-picker button{padding:8px 7px;font-size:12px}}
+.plan-meal li{grid-template-columns:minmax(0,1fr) auto auto auto}
+.swap-button{width:26px;height:26px;display:flex;align-items:center;justify-content:center;border:1px solid transparent;border-radius:7px;background:transparent;color:#8ba192}
+.swap-button:hover,.swap-button[aria-expanded=true]{border-color:#3a5242;color:#b4f277}
+.swap-panel{grid-column:1/-1;margin:4px 0 6px;padding:10px;border:1px solid #3a5242;border-radius:10px;background:#111d16;display:grid;gap:8px}
+.swap-panel-head{display:flex;justify-content:space-between;align-items:center;gap:8px;font-size:12.5px;color:#c7d6ca}
+.swap-panel-head .icon-close{width:28px;height:28px}
+.swap-panel ul{display:grid;gap:4px}
+.swap-panel .food-option{padding:8px 10px;font-size:12.5px}
+.swap-scope{display:flex;align-items:flex-start;gap:8px;margin:0;font-size:12px;font-weight:500;color:#9cb0a1;cursor:pointer}
+.swap-scope input{width:auto;margin-top:2px;accent-color:#b4f277}
+.proposal{margin-top:10px;padding:10px 12px;border:1px solid #3a5242;border-radius:10px;background:#111d16;display:grid;gap:8px}
+.proposal ul{list-style:none;margin:0;padding:0;display:grid;gap:6px}
+.proposal li{display:grid;gap:1px;font-size:13px}
+.proposal li svg{vertical-align:-1px;color:#b4f277}
+.proposal-where{font-size:10.5px;letter-spacing:.8px;text-transform:uppercase;color:#8ba192}
+.proposal-actions{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+.proposal-actions .tile-action{margin:0}
+.proposal-apply{background:#b4f277;color:#0c1b0f;border-color:#b4f277}.proposal-apply:hover{color:#0c1b0f;background:#c6f78f}

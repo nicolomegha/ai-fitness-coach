@@ -4,10 +4,15 @@ import { AxiosError, AxiosHeaders } from 'axios';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { CoachChat } from './CoachChat';
 import { sendChat } from './chat';
+import { MEAL_PLAN_CHANGED, swapFood } from './mealPlan';
 
 vi.mock('./chat', async importOriginal => ({
   ...(await importOriginal<typeof import('./chat')>()),
   sendChat: vi.fn(),
+}));
+vi.mock('./mealPlan', async importOriginal => ({
+  ...(await importOriginal<typeof import('./mealPlan')>()),
+  swapFood: vi.fn(),
 }));
 
 const session = { id: 'u1', email: 'a@example.test', token: 't', expiresAt: Date.now() + 3600_000 };
@@ -108,5 +113,56 @@ describe('CoachChat', () => {
     await userEvent.setup().type(screen.getByLabelText('Scrivi al coach'), 'Ciao{Enter}');
 
     await vi.waitFor(() => expect(onUnauthorized).toHaveBeenCalled());
+  });
+
+  it("propone modifiche al menu e le applica solo dopo la conferma", async () => {
+    vi.mocked(sendChat).mockResolvedValue({
+      reply: "Ti propongo il pollo al posto del salmone.",
+      remainingToday: 28,
+      proposal: {
+        reply: "Ti propongo il pollo al posto del salmone.",
+        planId: "m1",
+        changes: [
+          { day: 0, meal: null, where: "tutta la settimana", from: "Salmone fresco", to: "Petto di pollo", occurrences: 4, grams: 250 },
+          { day: 1, meal: "BREAKFAST", where: "Lunedì, colazione", from: "Skyr", to: "Yogurt greco 0% grassi", occurrences: 1, grams: 180 },
+        ],
+      },
+    });
+    vi.mocked(swapFood).mockResolvedValue({ plan: null, today: 1 });
+    const changed = vi.fn();
+    window.addEventListener(MEAL_PLAN_CHANGED, changed);
+    render(<CoachChat session={session} onUnauthorized={vi.fn()} />);
+    const user = userEvent.setup();
+
+    await user.type(screen.getByLabelText("Scrivi al coach"), "Niente salmone nel menu{Enter}");
+    const proposal = await screen.findByRole("group", { name: "Modifica proposta al menu" });
+    expect(proposal).toHaveTextContent("tutta la settimana");
+    expect(proposal).toHaveTextContent("Petto di pollo (250 g) · 4 volte");
+    expect(swapFood).not.toHaveBeenCalled();
+    // Al server tornano solo ruolo e testo, non la proposta.
+    expect(vi.mocked(sendChat).mock.calls[0][1]).toEqual([{ role: "user", content: "Niente salmone nel menu" }]);
+
+    await user.click(within(proposal).getByRole("button", { name: /Applica al menu/ }));
+    expect(swapFood).toHaveBeenNthCalledWith(1, "t", "m1", "Salmone fresco", "Petto di pollo", 0, null);
+    expect(swapFood).toHaveBeenNthCalledWith(2, "t", "m1", "Skyr", "Yogurt greco 0% grassi", 1, "BREAKFAST");
+    expect(await within(proposal).findByText("Modifiche applicate al menu settimanale.")).toBeInTheDocument();
+    expect(changed).toHaveBeenCalled();
+    window.removeEventListener(MEAL_PLAN_CHANGED, changed);
+  });
+
+  it("una proposta si può ignorare", async () => {
+    vi.mocked(sendChat).mockResolvedValue({
+      reply: "Ecco la proposta.", remainingToday: 28,
+      proposal: { reply: "Ecco la proposta.", planId: "m1", changes: [
+        { day: 2, meal: "LUNCH", where: "Martedì, pranzo", from: "Riso basmati (crudo)", to: "Quinoa (cruda)", occurrences: 1, grams: 80 },
+      ] },
+    });
+    render(<CoachChat session={session} onUnauthorized={vi.fn()} />);
+    const user = userEvent.setup();
+
+    await user.type(screen.getByLabelText("Scrivi al coach"), "Cambia il riso di martedì{Enter}");
+    await user.click(await screen.findByRole("button", { name: "No, grazie" }));
+    expect(screen.getByText("Proposta ignorata.")).toBeInTheDocument();
+    expect(swapFood).not.toHaveBeenCalled();
   });
 });

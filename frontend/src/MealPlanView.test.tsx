@@ -3,7 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { AxiosError, AxiosHeaders } from 'axios';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { MealPlanView } from './MealPlanView';
-import { applyMeal, fetchMealPlan, generateMealPlan, type MealPlanState, type PlanDay } from './mealPlan';
+import { MEAL_PLAN_CHANGED, applyMeal, fetchAlternatives, fetchMealPlan, generateMealPlan, swapFood, type MealPlanState, type PlanDay } from './mealPlan';
 import { isoDate } from './nutrition';
 
 vi.mock('./mealPlan', async importOriginal => ({
@@ -11,6 +11,8 @@ vi.mock('./mealPlan', async importOriginal => ({
   fetchMealPlan: vi.fn(),
   generateMealPlan: vi.fn(),
   applyMeal: vi.fn(),
+  fetchAlternatives: vi.fn(),
+  swapFood: vi.fn(),
 }));
 
 const session = { id: 'u1', email: 'a@example.test', token: 't', expiresAt: Date.now() + 3600_000 };
@@ -88,5 +90,44 @@ describe('MealPlanView', () => {
     await user.click(screen.getByRole('button', { name: /Crea il mio menu/ }));
     expect(await screen.findByText('Menu settimanale di mantenimento')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /Nuovo menu/ })).toBeInTheDocument();
+  });
+
+  it("sostituisce un alimento con un'alternativa, nel pasto o in tutta la settimana", async () => {
+    vi.mocked(fetchMealPlan).mockResolvedValue(state);
+    vi.mocked(fetchAlternatives).mockResolvedValue([
+      { name: "Skyr", grams: 180, kcal: 113, proteinG: 19.8, carbsG: 7.2, fatG: 0.4 },
+      { name: "Fiocchi di latte", grams: 115, kcal: 113, proteinG: 12.7, carbsG: 3.5, fatG: 5.2 },
+    ]);
+    const swapped = structuredClone(state);
+    swapped.plan!.content.days[2].meals[0].items[1] = { name: "Skyr", grams: 180, kcal: 113, proteinG: 19.8, carbsG: 7.2, fatG: 0.4, fiberG: 0 };
+    vi.mocked(swapFood).mockResolvedValue(swapped);
+    render(<MealPlanView session={session} onUnauthorized={vi.fn()} onApplied={vi.fn()} />);
+    const user = userEvent.setup();
+
+    const breakfast = await screen.findByRole("article", { name: "Colazione" });
+    await user.click(within(breakfast).getByRole("button", { name: "Sostituisci Yogurt greco 0% grassi" }));
+    expect(fetchAlternatives).toHaveBeenCalledWith("t", 3, 0, 1);
+    const panel = await screen.findByRole("group", { name: "Alternative a Yogurt greco 0% grassi" });
+    expect(within(panel).getByText("180 g")).toBeInTheDocument();
+
+    await user.click(within(panel).getByRole("checkbox"));
+    await user.click(within(panel).getByRole("button", { name: /Skyr/ }));
+
+    // Tutta la settimana: giorno 0 e nessun pasto specifico.
+    expect(swapFood).toHaveBeenCalledWith("t", "m1", "Yogurt greco 0% grassi", "Skyr", 0, null);
+    expect(await within(breakfast).findByText("Skyr")).toBeInTheDocument();
+    expect(screen.queryByRole("group", { name: /Alternative a/ })).not.toBeInTheDocument();
+  });
+
+  it("si aggiorna quando il menu cambia dalla chat", async () => {
+    vi.mocked(fetchMealPlan).mockResolvedValue(state);
+    render(<MealPlanView session={session} onUnauthorized={vi.fn()} onApplied={vi.fn()} />);
+    await screen.findByText("Menu settimanale di mantenimento");
+
+    const changed = structuredClone(state);
+    changed.plan!.content.title = "Menu aggiornato";
+    vi.mocked(fetchMealPlan).mockResolvedValue(changed);
+    window.dispatchEvent(new Event(MEAL_PLAN_CHANGED));
+    expect(await screen.findByText("Menu aggiornato")).toBeInTheDocument();
   });
 });

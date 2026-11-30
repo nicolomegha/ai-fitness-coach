@@ -1,7 +1,19 @@
 import { useCallback, useEffect, useState } from 'react';
-import { Check, ChefHat, Dumbbell, Lightbulb, Plus, RefreshCw } from 'lucide-react';
+import { ArrowLeftRight, Check, ChefHat, Dumbbell, Lightbulb, Plus, RefreshCw, X } from 'lucide-react';
 import { statusOf, type Session } from './auth';
-import { applyMeal, fetchMealPlan, generateMealPlan, mealPlanErrorText, type MealPlanState, type PlanDay } from './mealPlan';
+import {
+  MEAL_PLAN_CHANGED,
+  applyMeal,
+  fetchAlternatives,
+  fetchMealPlan,
+  generateMealPlan,
+  mealPlanErrorText,
+  swapFood,
+  type Alternative,
+  type MealPlanState,
+  type PlanDay,
+  type PlanMeal,
+} from './mealPlan';
 import { fmt, fmt1, isoDate } from './nutrition';
 
 type Props = {
@@ -18,6 +30,8 @@ export function MealPlanView({ session, onUnauthorized, onApplied }: Props) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [added, setAdded] = useState<string | null>(null);
+  /** Alimento con il pannello "Sostituisci" aperto: "giorno-pasto-alimento". */
+  const [swapping, setSwapping] = useState<string | null>(null);
 
   const fail = useCallback(
     (err: unknown) => {
@@ -34,6 +48,15 @@ export function MealPlanView({ session, onUnauthorized, onApplied }: Props) {
         setDay(s.today);
       })
       .catch(fail);
+  }, [session.token, fail]);
+
+  // Una modifica confermata in chat aggiorna il menu mostrato.
+  useEffect(() => {
+    function reload() {
+      fetchMealPlan(session.token).then(setState).catch(fail);
+    }
+    window.addEventListener(MEAL_PLAN_CHANGED, reload);
+    return () => window.removeEventListener(MEAL_PLAN_CHANGED, reload);
   }, [session.token, fail]);
 
   async function generate() {
@@ -142,11 +165,37 @@ export function MealPlanView({ session, onUnauthorized, onApplied }: Props) {
                     </span>
                   </div>
                   <ul>
-                    {m.items.map(f => (
+                    {m.items.map((f, j) => (
                       <li key={f.name}>
                         <span>{f.name}</span>
                         <span className="plan-food-grams">{fmt(f.grams)} g</span>
                         <span className="muted-note">{fmt(f.kcal)} kcal</span>
+                        <button
+                          type="button"
+                          className="swap-button"
+                          aria-label={`Sostituisci ${f.name}`}
+                          aria-expanded={swapping === `${key}-${j}`}
+                          onClick={() => setSwapping(s => (s === `${key}-${j}` ? null : `${key}-${j}`))}
+                        >
+                          <ArrowLeftRight size={13} aria-hidden="true" />
+                        </button>
+                        {swapping === `${key}-${j}` && (
+                          <SwapPanel
+                            session={session}
+                            planId={plan.id}
+                            day={current.day}
+                            dayLabel={current.label}
+                            meal={m}
+                            mealIndex={i}
+                            itemIndex={j}
+                            onSwapped={next => {
+                              setState(next);
+                              setSwapping(null);
+                            }}
+                            onClose={() => setSwapping(null)}
+                            onError={fail}
+                          />
+                        )}
                       </li>
                     ))}
                   </ul>
@@ -203,5 +252,86 @@ export function MealPlanView({ session, onUnauthorized, onApplied }: Props) {
         un medico o a un nutrizionista.
       </p>
     </section>
+  );
+}
+
+/** Alternative per un alimento del menu: stesse calorie, adatte a dieta ed esclusioni del profilo. */
+function SwapPanel({
+  session,
+  planId,
+  day,
+  dayLabel,
+  meal,
+  mealIndex,
+  itemIndex,
+  onSwapped,
+  onClose,
+  onError,
+}: {
+  session: Session;
+  planId: string;
+  day: number;
+  dayLabel: string;
+  meal: PlanMeal;
+  mealIndex: number;
+  itemIndex: number;
+  onSwapped: (state: MealPlanState) => void;
+  onClose: () => void;
+  onError: (err: unknown) => void;
+}) {
+  const [alternatives, setAlternatives] = useState<Alternative[] | null>(null);
+  const [wholeWeek, setWholeWeek] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const food = meal.items[itemIndex];
+
+  useEffect(() => {
+    fetchAlternatives(session.token, day, mealIndex, itemIndex).then(setAlternatives).catch(onError);
+  }, [session.token, day, mealIndex, itemIndex, onError]);
+
+  async function choose(a: Alternative) {
+    setBusy(true);
+    try {
+      onSwapped(await swapFood(session.token, planId, food.name, a.name, wholeWeek ? 0 : day, wholeWeek ? null : meal.meal));
+    } catch (err) {
+      onError(err);
+      setBusy(false);
+    }
+  }
+
+  return (
+    <div className="swap-panel" role="group" aria-label={`Alternative a ${food.name}`}>
+      <div className="swap-panel-head">
+        <span>
+          Al posto di <strong>{food.name}</strong> (stesse calorie):
+        </span>
+        <button type="button" className="icon-close" onClick={onClose} aria-label="Chiudi le alternative">
+          <X size={15} />
+        </button>
+      </div>
+      {alternatives === null ? (
+        <p className="muted-note">Cerco le alternative…</p>
+      ) : alternatives.length === 0 ? (
+        <p className="muted-note">Nessuna alternativa adatta alla tua dieta.</p>
+      ) : (
+        <ul>
+          {alternatives.map(a => (
+            <li key={a.name}>
+              <button type="button" className="food-option" disabled={busy} onClick={() => void choose(a)}>
+                <span className="food-option-name">
+                  {a.name} <strong>{fmt(a.grams)} g</strong>
+                </span>
+                <span className="food-option-meta">
+                  {fmt(a.kcal)} kcal · P {fmt1(a.proteinG)} g
+                </span>
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+      <label className="swap-scope">
+        <input type="checkbox" checked={wholeWeek} onChange={e => setWholeWeek(e.target.checked)} />
+        Sostituisci in tutta la settimana, non solo {dayLabel.toLowerCase()} a {meal.name.toLowerCase()}
+      </label>
+    </div>
   );
 }

@@ -36,6 +36,7 @@ class MealPlanControllerSecurityTest {
     @Autowired private MockMvc mockMvc;
     @MockitoBean private JwtDecoder jwtDecoder;
     @MockitoBean private MealPlanService service;
+    @MockitoBean private MealPlanEditor editor;
 
     private static RequestPostProcessor user() {
         return jwt().jwt(t -> t.subject(USER_ID.toString()));
@@ -75,5 +76,21 @@ class MealPlanControllerSecurityTest {
 
         doThrow(new NutritionService.FutureDateException()).when(service).apply(eq(USER_ID), any());
         mockMvc.perform(apply).andExpect(status().isBadRequest()).andExpect(jsonPath("$.error").value("FUTURE_DATE"));
+    }
+
+    @Test
+    void swapEndpointsRequireAuthenticationAndMapErrors() throws Exception {
+        mockMvc.perform(get("/api/v1/nutrition/plan/alternatives?day=1&meal=0&item=0")).andExpect(status().isUnauthorized());
+        mockMvc.perform(post("/api/v1/nutrition/plan/swap").contentType(MediaType.APPLICATION_JSON)
+            .content("{\"from\":\"A\",\"to\":\"B\",\"day\":1}")).andExpect(status().isUnauthorized());
+        verifyNoInteractions(editor);
+
+        var swap = post("/api/v1/nutrition/plan/swap").with(user()).contentType(MediaType.APPLICATION_JSON)
+            .content("{\"from\":\"Salmone fresco\",\"to\":\"Mozzarella\",\"day\":1,\"meal\":\"LUNCH\"}");
+        doThrow(new MealPlanEditor.InvalidSwapException()).when(editor).swap(eq(USER_ID), any());
+        mockMvc.perform(swap).andExpect(status().isBadRequest()).andExpect(jsonPath("$.error").value("INVALID_SWAP"));
+
+        doThrow(new MealPlanEditor.FoodNotInPlanException()).when(editor).swap(eq(USER_ID), any());
+        mockMvc.perform(swap).andExpect(status().isNotFound()).andExpect(jsonPath("$.error").value("FOOD_NOT_IN_PLAN"));
     }
 }

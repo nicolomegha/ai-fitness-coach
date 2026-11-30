@@ -4,6 +4,7 @@ import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 
 import org.springframework.beans.factory.annotation.Autowired;
@@ -50,6 +51,8 @@ public class ChatService {
     private final ChatModel model;
     /** Aggiunge diario alimentare e allenamenti ai dati dell'utente. */
     private final CoachEnricher enricher;
+    /** Menu settimanale: il coach lo vede e può proporre sostituzioni da confermare. */
+    private final MenuAssistant menu;
     private final FitnessProfileRepository profiles;
     private final BodyMeasurementRepository measurements;
     private final Clock clock;
@@ -63,7 +66,7 @@ public class ChatService {
             Clock clock,
             int dailyLimit
     ) {
-        this(model, profiles, measurements, CoachEnricher.NONE, clock, dailyLimit);
+        this(model, profiles, measurements, CoachEnricher.NONE, MenuAssistant.NONE, clock, dailyLimit);
     }
 
     @Autowired
@@ -72,10 +75,12 @@ public class ChatService {
             FitnessProfileRepository profiles,
             BodyMeasurementRepository measurements,
             CoachEnricher enricher,
+            MenuAssistant menu,
             Clock clock,
             @Value("${app.chat.daily-limit-per-user:30}") int dailyLimit
     ) {
         this.enricher = enricher;
+        this.menu = menu;
         this.model = model;
         this.profiles = profiles;
         this.measurements = measurements;
@@ -99,10 +104,18 @@ public class ChatService {
         }
 
         try {
+            // Richiesta di cambiare alimenti del menu: proposta da confermare invece della risposta normale.
+            Optional<MenuAssistant.Proposal> proposal = proposal(userId, conversation);
+            if (proposal.isPresent()) {
+                return new ChatResponse(proposal.get().reply(), remaining, proposal.get());
+            }
+
             List<BodyMeasurement> recent = measurements
                 .findByUserIdAndMeasuredAtGreaterThanEqualOrderByMeasuredAtAsc(userId, now.minus(DATA_PERIOD));
             String system = SYSTEM_PROMPT + "\nDati dell'utente:\n"
-                + CoachPrompt.render(enricher.enrich(CoachService.input(profile, recent, now), userId));
+                + CoachPrompt.render(enricher.enrich(CoachService.input(profile, recent, now), userId))
+                + menu.todayMenu(userId).map(m -> "\nMenu consigliato di oggi (dalla sezione Alimentazione):\n" + m
+                    + "Per cambiare alimenti del menu l'utente può chiederlo qui in chat o usare \"Sostituisci\".\n").orElse("");
 
             List<ChatMessage> history = conversation.size() > HISTORY_LIMIT
                 ? conversation.subList(conversation.size() - HISTORY_LIMIT, conversation.size())
@@ -117,6 +130,15 @@ public class ChatService {
         } catch (RuntimeException e) {
             quota.release(userId, now); // un errore non consuma la quota dell'utente
             throw e;
+        }
+    }
+
+    /** Proposta di modifica del menu; se il modello non riesce a formularla si risponde normalmente. */
+    private Optional<MenuAssistant.Proposal> proposal(UUID userId, List<ChatMessage> conversation) {
+        try {
+            return menu.propose(userId, conversation);
+        } catch (ChatModel.UnavailableException e) {
+            return Optional.empty();
         }
     }
 
