@@ -26,7 +26,7 @@ type Props = {
   session: Session;
   onUnauthorized: () => void;
   /** Colonna laterale sotto il modulo misurazioni (pannello profilo). */
-  children: ReactNode;
+  children?: ReactNode;
   /** Cambia quando cambiano i dati (anche dal profilo): ricarica misurazioni e andamento. */
   dataVersion?: number;
   /** Da chiamare dopo ogni modifica, perché il peso del profilo segue le misurazioni. */

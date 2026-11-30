@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { CalendarDays, Dumbbell, Footprints, LogOut, Pencil, Ruler, Scale, Target, TrendingUp, UserRound } from 'lucide-react';
+import { CalendarDays, Dumbbell, Footprints, Pencil, Ruler, Scale, Target, TrendingUp } from 'lucide-react';
 import { statusOf, type Session } from './auth';
 import { ProfileForm } from './ProfileForm';
 import {
@@ -18,7 +18,6 @@ import {
 
 type Props = {
   session: Session;
-  onLogout: () => void;
   /** Il backend ha rifiutato il token (scaduto o non valido). */
   onUnauthorized: () => void;
   /** Cambia quando altrove cambiano i dati (es. nuova misurazione del peso): ricarica il profilo. */
@@ -32,7 +31,7 @@ type State =
   | { status: 'error' }
   | { status: 'ready'; profile: FitnessProfile | null };
 
-export function ProfilePanel({ session, onLogout, onUnauthorized, dataVersion = 0, onDataChange }: Props) {
+export function ProfilePanel({ session, onUnauthorized, dataVersion = 0, onDataChange }: Props) {
   const [state, setState] = useState<State>({ status: 'loading' });
   const [editing, setEditing] = useState(false);
   const [saved, setSaved] = useState(false);
@@ -115,15 +114,6 @@ export function ProfilePanel({ session, onLogout, onUnauthorized, dataVersion = 
           }}
         />
       )}
-
-      <div className="session-bar">
-        <span title={session.email}>
-          <UserRound size={15} /> {session.email}
-        </span>
-        <button type="button" className="link-button" onClick={onLogout}>
-          <LogOut size={15} /> Esci
-        </button>
-      </div>
     </section>
   );
 }
@@ -150,9 +140,9 @@ function ProfileSummary({ profile, saved, onEdit }: { profile: FitnessProfile; s
 
   return (
     <>
-      <span className="eyebrow">IL TUO PROFILO</span>
-      <h2>Tutto pronto.</h2>
-      <p>Questi sono i dati da cui partirà il tuo coaching.</p>
+      <span className="eyebrow">DATI SALVATI</span>
+      <h2>I tuoi dati</h2>
+      <p>Su questi dati si basano obiettivi giornalieri, piano di allenamento e consigli del coach.</p>
       {saved && (
         <div role="status" className="status">
           Profilo salvato.

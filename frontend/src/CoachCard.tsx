@@ -68,7 +68,7 @@ export function CoachCard({ session, onUnauthorized }: Props) {
         setAvailableAt(Date.now() + retryAfterSeconds * 1000);
         setNow(Date.now());
       } else if (code === 'PROFILE_REQUIRED') {
-        setNotice({ kind: 'info', text: 'Completa il profilo qui a fianco per ricevere un consiglio.' });
+        setNotice({ kind: 'info', text: 'Completa il tuo profilo (icona in alto a destra) per ricevere un consiglio.' });
       } else if (statusOf(err) === undefined) {
         setNotice({ kind: 'error', text: 'Server non raggiungibile o risposta troppo lenta. Riprova tra poco.' });
       } else {

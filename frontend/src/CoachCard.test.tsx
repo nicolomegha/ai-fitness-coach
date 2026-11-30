@@ -69,7 +69,7 @@ describe('CoachCard', () => {
 
     await userEvent.setup().click(await screen.findByRole('button', { name: /Chiedi un consiglio/ }));
 
-    expect(await screen.findByRole('status')).toHaveTextContent('Completa il profilo');
+    expect(await screen.findByRole('status')).toHaveTextContent('Completa il tuo profilo');
   });
 
   it('rispetta l\'intervallo minimo indicato dal server', async () => {

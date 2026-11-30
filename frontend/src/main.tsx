@@ -2,7 +2,8 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { Activity, ShieldCheck, Dumbbell, ChartNoAxesCombined, House, Utensils } from 'lucide-react';
 import { AuthPanel } from './AuthPanel';
-import { ProfilePanel } from './ProfilePanel';
+import { ProfilePage } from './ProfilePage';
+import { UserMenu } from './UserMenu';
 import { Dashboard } from './Dashboard';
 import { HomePage, type View } from './HomePage';
 import { NutritionPage } from './NutritionPage';
@@ -45,7 +46,7 @@ function App() {
   const [view, setView] = useState<View>(() => {
     try {
       const saved = sessionStorage.getItem(VIEW_KEY);
-      return VIEWS.some(v => v.value === saved) ? (saved as View) : 'home';
+      return VIEWS.some(v => v.value === saved) || saved === 'profile' ? (saved as View) : 'home';
     } catch {
       return 'home';
     }
@@ -60,16 +61,6 @@ function App() {
       // Storage non disponibile: la sezione scelta vale solo fino al ricaricamento.
     }
   }
-
-  const profilePanel = (s: Session) => (
-    <ProfilePanel
-      session={s}
-      onLogout={() => logout()}
-      onUnauthorized={handleUnauthorized}
-      dataVersion={dataVersion}
-      onDataChange={handleDataChange}
-    />
-  );
 
   // Chiude la sessione allo scadere del token.
   useEffect(() => {
@@ -87,7 +78,16 @@ function App() {
         <div className="brand">
           <Activity size={25} /> <span>FORMA<span className="accent">AI</span></span>
         </div>
-        <span className="tag">EARLY ACCESS · v0.1</span>
+        {session ? (
+          <UserMenu
+            email={session.email}
+            active={view === 'profile'}
+            onProfile={() => changeView('profile')}
+            onLogout={() => logout()}
+          />
+        ) : (
+          <span className="tag">EARLY ACCESS · v0.1</span>
+        )}
       </header>
       {session ? (
         <>
@@ -104,26 +104,26 @@ function App() {
             ))}
           </nav>
           {view === 'home' ? (
-            <HomePage session={session} onUnauthorized={handleUnauthorized} onNavigate={changeView} dataVersion={dataVersion}>
-              {profilePanel(session)}
-            </HomePage>
+            <HomePage session={session} onUnauthorized={handleUnauthorized} onNavigate={changeView} dataVersion={dataVersion} />
           ) : view === 'progress' ? (
             <Dashboard
               session={session}
               onUnauthorized={handleUnauthorized}
               dataVersion={dataVersion}
               onDataChange={handleDataChange}
-            >
-              {profilePanel(session)}
-            </Dashboard>
+            />
           ) : view === 'nutrition' ? (
-            <NutritionPage session={session} onUnauthorized={handleUnauthorized} dataVersion={dataVersion}>
-              {profilePanel(session)}
-            </NutritionPage>
+            <NutritionPage session={session} onUnauthorized={handleUnauthorized} dataVersion={dataVersion} />
+          ) : view === 'training' ? (
+            <TrainingPage session={session} onUnauthorized={handleUnauthorized} dataVersion={dataVersion} />
           ) : (
-            <TrainingPage session={session} onUnauthorized={handleUnauthorized} dataVersion={dataVersion}>
-              {profilePanel(session)}
-            </TrainingPage>
+            <ProfilePage
+              session={session}
+              onUnauthorized={handleUnauthorized}
+              onLogout={() => logout()}
+              dataVersion={dataVersion}
+              onDataChange={handleDataChange}
+            />
           )}
         </>
       ) : (

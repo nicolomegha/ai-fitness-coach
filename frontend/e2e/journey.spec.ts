@@ -45,8 +45,11 @@ test('percorso completo: registrazione, onboarding, misurazioni, uscita', async 
   // Primo accesso: si parte da "Oggi", con l'invito a compilare il profilo.
   await expect(page.getByRole('navigation', { name: 'Sezioni' }).getByRole('button', { name: 'Oggi' }))
     .toHaveAttribute('aria-current', 'page');
-  await expect(page.getByText(/compila il profilo qui a fianco/)).toBeVisible();
   await expect(page.getByRole('heading', { name: 'Raccontaci di te' })).toBeVisible();
+  // Il profilo non è più in ogni pagina: si compila nella sua sezione.
+  await expect(page.locator('form.profile-form')).toHaveCount(0);
+  await page.getByRole('button', { name: /Compila il profilo/ }).click();
+  await expect(page.getByRole('heading', { name: 'Il tuo profilo', exact: true })).toBeVisible();
 
   const onboarding = page.locator('form.profile-form');
   await onboarding.getByLabel('Altezza (cm)').fill('180');
@@ -60,9 +63,14 @@ test('percorso completo: registrazione, onboarding, misurazioni, uscita', async 
   await onboarding.getByRole('button', { name: /Salva profilo/ }).click();
 
   // Il peso dell'onboarding diventa la prima misurazione (peso unico).
-  await expect(page.getByRole('heading', { name: 'Tutto pronto.' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'I tuoi dati' })).toBeVisible();
+  // La pagina profilo mostra i dati salvati e gli obiettivi che ne derivano.
+  await expect(page.locator('.stats').filter({ hasText: 'Peso' })).toContainText('80 kg');
+  await expect(page.getByRole('region', { name: 'Obiettivi giornalieri' })).toContainText('1920');
+  await expectNoHorizontalOverflow(page);
 
   // "Oggi" si aggiorna: obiettivo calorico (1.920 kcal), peso e invito a creare il piano.
+  await page.getByRole('navigation', { name: 'Sezioni' }).getByRole('button', { name: 'Oggi' }).click();
   await expect(page.getByRole('region', { name: 'Calorie di oggi' })).toContainText('/ 1920');
   await expect(page.getByRole('region', { name: 'Peso' })).toContainText('80');
   await expect(page.getByRole('region', { name: 'Allenamento' })).toContainText('Nessun piano');
@@ -99,7 +107,6 @@ test('percorso completo: registrazione, onboarding, misurazioni, uscita', async 
   await expect(targets).toContainText('157 g');
   await expect(page.locator('.tile').filter({ hasText: 'Vita' })).toContainText('88');
   await expect(page.getByRole('img', { name: /Andamento del peso: da 80 a 78,6 kg/ })).toBeVisible();
-  await expect(page.locator('.stats').filter({ hasText: 'Peso' })).toContainText('78,6 kg');
 
   // Eliminazione in due passaggi: il peso torna a quello precedente.
   const rows = page.getByRole('table').locator('tbody tr');
@@ -108,12 +115,26 @@ test('percorso completo: registrazione, onboarding, misurazioni, uscita', async 
   await rows.first().getByRole('button', { name: /Conferma eliminazione/ }).click();
   await expect(rows).toHaveCount(1);
   await expect(weightTile).toContainText('80');
-  await expect(page.locator('.stats').filter({ hasText: 'Peso' })).toContainText('80 kg');
 
-  // La sessione resta dopo il ricaricamento, poi si esce.
+  // La sessione resta dopo il ricaricamento.
   await page.reload();
   await expect(page.getByRole('heading', { name: 'I tuoi progressi' })).toBeVisible();
-  await page.getByRole('button', { name: 'Esci' }).click();
+
+  // Menu utente in alto a destra: profilo (il peso segue le misurazioni) e uscita.
+  await page.getByRole('button', { name: 'Account' }).click();
+  await expect(page.getByRole('menu')).toContainText(email);
+  await page.getByRole('menuitem', { name: 'Il tuo profilo' }).click();
+  await expect(page.locator('.stats').filter({ hasText: 'Peso' })).toContainText('80 kg');
+
+  // Modifica dal profilo: i dati salvati riempiono il modulo.
+  await page.getByRole('button', { name: 'Modifica profilo' }).click();
+  await expect(page.locator('form.profile-form').getByLabel('Altezza (cm)')).toHaveValue('180');
+  await page.locator('form.profile-form').getByLabel('Altezza (cm)').fill('181');
+  await page.getByRole('button', { name: /Salva modifiche/ }).click();
+  await expect(page.locator('.stats').filter({ hasText: 'Altezza' })).toContainText('181 cm');
+
+  await page.getByRole('button', { name: 'Account' }).click();
+  await page.getByRole('menuitem', { name: 'Esci' }).click();
   await expect(page.getByRole('heading', { name: 'Accedi al tuo account' })).toBeVisible();
 });
 
@@ -136,8 +157,14 @@ test('nessuno scorrimento orizzontale della pagina, anche con un\'email lunga', 
   await login(page, password);
   await expect(page.getByRole('region', { name: 'La tua settimana' })).toBeVisible();
 
-  // Attende anche il pannello profilo (onboarding), che contiene la riga con l'email.
-  await expect(page.locator('.session-bar')).toBeVisible();
+  await expectNoHorizontalOverflow(page);
+
+  // L'email compare nel menu utente e nella pagina profilo: non deve allargare nulla.
+  await page.getByRole('button', { name: 'Account' }).click();
+  await expect(page.getByRole('menu')).toContainText(email);
+  await expectNoHorizontalOverflow(page);
+  await page.getByRole('menuitem', { name: 'Il tuo profilo' }).click();
+  await expect(page.getByRole('region', { name: 'Account' })).toContainText(email);
   await expectNoHorizontalOverflow(page);
 });
 
@@ -148,6 +175,7 @@ test('diario alimentare: aggiunge un alimento di base, confronta con gli obietti
   await login(page, password);
 
   // Profilo completo: servono gli obiettivi per il confronto.
+  await page.getByRole('button', { name: /Compila il profilo/ }).click();
   const onboarding = page.locator('form.profile-form');
   await onboarding.getByLabel('Altezza (cm)').fill('170');
   await onboarding.getByLabel('Peso (kg)').fill('65');
@@ -158,7 +186,7 @@ test('diario alimentare: aggiunge un alimento di base, confronta con gli obietti
   await onboarding.getByText('Principiante', { exact: true }).click();
   await onboarding.locator('.choices.days').getByText('2', { exact: true }).click();
   await onboarding.getByRole('button', { name: /Salva profilo/ }).click();
-  await expect(page.getByRole('heading', { name: 'Tutto pronto.' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'I tuoi dati' })).toBeVisible();
 
   await page.getByRole('navigation', { name: 'Sezioni' }).getByRole('button', { name: 'Alimentazione' }).click();
   await expect(page.getByRole('heading', { name: 'Alimentazione' })).toBeVisible();
@@ -210,6 +238,7 @@ test('allenamenti: registra una sessione, la vede nella settimana, nello storico
   await register(page, email, password);
   await login(page, password);
 
+  await page.getByRole('button', { name: /Compila il profilo/ }).click();
   const onboarding = page.locator('form.profile-form');
   await onboarding.getByLabel('Altezza (cm)').fill('178');
   await onboarding.getByLabel('Peso (kg)').fill('75');
@@ -220,7 +249,7 @@ test('allenamenti: registra una sessione, la vede nella settimana, nello storico
   await onboarding.getByText('Intermedio', { exact: true }).click();
   await onboarding.locator('.choices.days').getByText('4', { exact: true }).click();
   await onboarding.getByRole('button', { name: /Salva profilo/ }).click();
-  await expect(page.getByRole('heading', { name: 'Tutto pronto.' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'I tuoi dati' })).toBeVisible();
 
   await page.getByRole('navigation', { name: 'Sezioni' }).getByRole('button', { name: 'Allenamenti' }).click();
   const week = page.getByRole('region', { name: 'Questa settimana' });

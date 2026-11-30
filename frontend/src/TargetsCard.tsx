@@ -55,12 +55,12 @@ export function TargetsCard({ session, onUnauthorized, dataVersion = 0 }: Props)
         </div>
       )}
       {state.status === 'no-profile' && (
-        <p className="muted">Compila il profilo qui a fianco: calcoleremo calorie e macronutrienti su misura per te.</p>
+        <p className="muted">Compila il tuo profilo (icona in alto a destra): calcoleremo calorie e macronutrienti su misura per te.</p>
       )}
       {state.status === 'incomplete' && (
         <p className="muted">
           Per calcolare calorie e macronutrienti mancano <strong>sesso</strong> e <strong>attività quotidiana</strong>:
-          aggiungili dal profilo qui a fianco.
+          aggiungili dal tuo profilo (icona in alto a destra).
         </p>
       )}
       {state.status === 'ok' && <TargetsView t={state.targets} />}

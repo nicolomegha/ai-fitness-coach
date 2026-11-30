@@ -175,7 +175,7 @@ function errorNotice(status?: number, code?: string, retryAfterSeconds?: number)
     case 'CHAT_NOT_CONFIGURED':
       return { kind: 'info', text: 'La chat non è ancora attiva su questo server (manca la chiave Groq). Intanto puoi usare il consiglio automatico qui sopra.' };
     case 'PROFILE_REQUIRED':
-      return { kind: 'info', text: 'Completa il profilo qui a fianco: il coach ne ha bisogno per risponderti.' };
+      return { kind: 'info', text: 'Completa il tuo profilo (icona in alto a destra): il coach ne ha bisogno per risponderti.' };
     case 'CHAT_DAILY_LIMIT':
       return { kind: 'info', text: `Hai usato tutti i messaggi di oggi. Potrai scrivere di nuovo tra ${minutesText(retryAfterSeconds ?? 3600)}.` };
     case 'CHAT_RATE_LIMITED':

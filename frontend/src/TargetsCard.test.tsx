@@ -71,7 +71,7 @@ describe('TargetsCard', () => {
   it('senza profilo invita a compilarlo', async () => {
     vi.spyOn(api, 'get').mockRejectedValue(conflict('PROFILE_REQUIRED'));
     render(<TargetsCard session={session} onUnauthorized={vi.fn()} />);
-    expect(await screen.findByText(/Compila il profilo/)).toBeInTheDocument();
+    expect(await screen.findByText(/Compila il tuo profilo/)).toBeInTheDocument();
   });
 
   it('ricalcola quando cambiano i dati', async () => {

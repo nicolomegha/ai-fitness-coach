@@ -231,7 +231,7 @@ function DayProgress({ day }: { day: Day | null }) {
       </div>
       {!t && (
         <p className="muted">
-          Completa il profilo (anche sesso e attività quotidiana) per confrontare i pasti con i tuoi obiettivi.
+          Completa il tuo profilo (icona in alto a destra), con sesso e attività quotidiana, per confrontare i pasti con i tuoi obiettivi.
         </p>
       )}
     </section>

@@ -51,7 +51,9 @@ Schema Flyway: `V1__initial_schema.sql` (users e prime tabelle), `V2__create_fit
 
 Ogni riga salva i valori della porzione mangiata, così i totali restano corretti anche se la fonte cambia.
 
-**Oggi — pagina iniziale:** tre riquadri (calorie e proteine di oggi rispetto agli obiettivi, prossima sessione del piano e allenamenti della settimana, peso con la variazione su 7 giorni), ognuno con il pulsante verso la sezione giusta; "La tua settimana" con le calorie dei 7 giorni a barre e l'obiettivo tratteggiato (oggi più chiaro perché in corso; tooltip anche da tastiera) e una tabella con calorie, proteine, allenamenti e peso giorno per giorno; il primo suggerimento dell'ultimo consiglio del coach. Tutto da una sola richiesta (`/overview`).
+**Oggi — pagina iniziale:** tre riquadri (calorie e proteine di oggi rispetto agli obiettivi, prossima sessione del piano e allenamenti della settimana, peso con la variazione su 7 giorni), ognuno con il pulsante verso la sezione giusta; "La tua settimana" con le calorie dei 7 giorni a barre e l'obiettivo tratteggiato (oggi più chiaro perché in corso; tooltip anche da tastiera) e una tabella con calorie, proteine, allenamenti e peso giorno per giorno; il primo suggerimento dell'ultimo consiglio del coach. Tutto da una sola richiesta (`/overview`). Chi non ha ancora un profilo trova qui il pulsante "Compila il profilo".
+
+**Profilo — menu utente in alto a destra:** l'icona apre un menu (email dell'account, "Il tuo profilo", "Esci"; Esc, frecce e clic fuori per usarlo da tastiera). La pagina "Il tuo profilo" mostra i dati salvati, permette di modificarli (o di compilarli la prima volta) e affianca gli obiettivi giornalieri che ne derivano e l'account con il pulsante per uscire. Il profilo non occupa più la colonna laterale delle altre sezioni.
 
 **Allenamenti — sezione "Allenamenti":**
 - *Questa settimana*: allenamenti fatti rispetto ai giorni del profilo e sessioni del piano già svolte, ognuna con "Inizia".

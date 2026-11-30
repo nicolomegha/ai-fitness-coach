@@ -101,9 +101,12 @@ describe('HomePage', () => {
       loggingStreak: 0,
       coach: null,
     });
-    render(<HomePage session={session} onUnauthorized={vi.fn()} onNavigate={vi.fn()} />);
+    const onNavigate = vi.fn();
+    render(<HomePage session={session} onUnauthorized={vi.fn()} onNavigate={onNavigate} />);
 
-    expect(await screen.findByText(/compila il profilo qui a fianco/)).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: 'Raccontaci di te' })).toBeInTheDocument();
+    await userEvent.setup().click(screen.getByRole('button', { name: /Compila il profilo/ }));
+    expect(onNavigate).toHaveBeenCalledWith('profile');
     expect(screen.getByRole('button', { name: /Aggiungi un pasto/ })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /Crea il piano/ })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /Registra il peso/ })).toBeInTheDocument();

@@ -1,11 +1,11 @@
 import { useCallback, useEffect, useState, type ReactNode } from 'react';
-import { ArrowRight, CheckCircle2, Dumbbell, Flame, Play, Scale, Sparkles, Utensils } from 'lucide-react';
+import { ArrowRight, CheckCircle2, Dumbbell, Flame, Play, Scale, Sparkles, UserRound, Utensils } from 'lucide-react';
 import { statusOf, type Session } from './auth';
 import { KcalWeekChart } from './KcalWeekChart';
 import { fmt, fmt1 } from './nutrition';
 import { fetchOverview, weekdayLabel, type Overview } from './overview';
 
-export type View = 'home' | 'progress' | 'nutrition' | 'training';
+export type View = 'home' | 'progress' | 'nutrition' | 'training' | 'profile';
 
 type Props = {
   session: Session;
@@ -56,9 +56,17 @@ export function HomePage({ session, onUnauthorized, onNavigate, children, dataVe
         )}
 
         {data && !data.hasProfile && (
-          <div className="status warn">
-            Per iniziare compila il profilo qui a fianco: calcoleremo i tuoi obiettivi di calorie e allenamento.
-          </div>
+          <section className="card onboarding-cta" aria-labelledby="onboarding-title">
+            <span className="eyebrow">PRIMO PASSO</span>
+            <h3 id="onboarding-title">Raccontaci di te</h3>
+            <p className="muted">
+              Bastano pochi dati (altezza, peso, obiettivo, allenamenti a settimana) per calcolare i tuoi obiettivi di
+              calorie e allenamento.
+            </p>
+            <button type="button" className="primary compact" onClick={() => onNavigate('profile')}>
+              <UserRound size={17} /> Compila il profilo
+            </button>
+          </section>
         )}
 
         {data === null ? (
@@ -71,12 +79,14 @@ export function HomePage({ session, onUnauthorized, onNavigate, children, dataVe
               <WeightTile data={data} onOpen={() => onNavigate('progress')} />
             </div>
             <WeekCard data={data} />
-            <CoachTip data={data} onOpen={() => onNavigate('progress')} />
           </>
         )}
       </div>
 
-      <aside className="side">{children}</aside>
+      <aside className="side">
+        {data && <CoachTip data={data} onOpen={() => onNavigate('progress')} />}
+        {children}
+      </aside>
     </main>
   );
 }

@@ -269,3 +269,25 @@ select:focus{border-color:#b4f277}
 .week-table tbody th{color:#8ba192;font-weight:600}
 .workout-done{display:inline-flex;align-items:center;gap:2px;color:#b4f277;font-weight:700}
 @media(max-width:620px){.home-tiles{grid-template-columns:minmax(0,1fr)}.home-tiles .tile:last-child{grid-column:auto}}
+
+/* Menu utente e pagina profilo */
+.user-menu{position:relative}
+.user-button{display:flex;align-items:center;gap:6px;padding:4px 10px 4px 4px;border:1px solid #34463a;border-radius:99px;background:transparent;color:#c7d6ca}
+.user-button:hover,.user-button[aria-expanded=true]{border-color:#5d7a63;color:#e9f1ec}
+.user-button.active{border-color:#b4f277}
+.avatar{width:34px;height:34px;display:flex;align-items:center;justify-content:center;border-radius:50%;background:#223529;color:#b4f277}
+.user-dropdown{position:absolute;right:0;top:calc(100% + 8px);z-index:20;min-width:240px;max-width:min(320px,calc(100vw - 32px));padding:6px;background:#15221a;border:1px solid #34463a;border-radius:14px;box-shadow:0 18px 50px #0007;display:grid;gap:2px}
+.user-dropdown-email{display:grid;gap:2px;padding:10px 12px 12px;border-bottom:1px solid #24342a;margin-bottom:4px;min-width:0}
+.user-dropdown-email span{font-size:11px;letter-spacing:.8px;text-transform:uppercase;color:#8ba192}
+.user-dropdown-email strong{font-size:13.5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.user-dropdown [role=menuitem]{display:flex;align-items:center;gap:10px;width:100%;padding:10px 12px;border:0;border-radius:9px;background:transparent;color:#e9f1ec;font-weight:600;font-size:14px;text-align:left}
+.user-dropdown [role=menuitem]:hover,.user-dropdown [role=menuitem]:focus-visible{background:#223529;outline:none}
+.user-dropdown [role=menuitem] svg{color:#b4f277}
+.dash>.form-panel{box-shadow:none}
+.account h3{margin:0}
+.account-email{display:flex;align-items:center;gap:8px;margin:4px 0 0;font-weight:600;min-width:0}
+.account-email span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.account-email svg{color:#b4f277;flex:none}
+.account .secondary.compact{width:auto;display:inline-flex}
+.onboarding-cta h3{font:800 22px Manrope;margin:8px 0 4px}
+.onboarding-cta .primary.compact{width:auto;display:inline-flex}
+.dash .stats{grid-template-columns:repeat(3,minmax(0,1fr))}@media(max-width:620px){.dash .stats{grid-template-columns:repeat(2,minmax(0,1fr))}}

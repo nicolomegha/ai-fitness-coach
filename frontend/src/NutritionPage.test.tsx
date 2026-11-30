@@ -65,7 +65,7 @@ describe('NutritionPage', () => {
   it('senza obiettivi invita a completare il profilo', async () => {
     vi.mocked(fetchDay).mockImplementation(async (_t, date) => day(date, false));
     render(<NutritionPage session={session} onUnauthorized={vi.fn()} />);
-    expect(await screen.findByText(/Completa il profilo/)).toBeInTheDocument();
+    expect(await screen.findByText(/Completa il tuo profilo/)).toBeInTheDocument();
     expect(screen.queryByRole('progressbar')).not.toBeInTheDocument();
   });
 
