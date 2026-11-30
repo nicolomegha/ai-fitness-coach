@@ -249,3 +249,23 @@ select:focus{border-color:#b4f277}
 .app-nav button{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 @media(max-width:620px){.app-nav button{flex-direction:column;gap:3px;padding:8px 4px;font-size:12px;line-height:1.2}.app-nav button svg{display:block}}
 .observed-badge{justify-self:start;margin-top:4px;color:#d6f5b5;border-color:#3f5e33}
+
+/* Oggi */
+.home-tile{align-content:start}
+.home-tile .progress{margin:2px 0}
+.home-workout-name{font-size:22px;line-height:1.2;overflow-wrap:anywhere}
+.tile-action{justify-self:start;display:inline-flex;align-items:center;gap:6px;margin-top:6px;padding:7px 12px;border:1px solid #34483b;border-radius:9px;background:transparent;color:#c7d6ca;font-weight:700;font-size:12.5px}
+.tile-action:hover{border-color:#b4f277;color:#b4f277}
+.home-week .card-head{margin-bottom:4px}
+.kcal-chart svg{display:block}
+.kcal-bar{fill:#b4f277}.kcal-bar.today{fill:#b4f277;opacity:.45}
+.kcal-chart .hit{fill:transparent;outline:none;cursor:default}
+.kcal-chart .hit:focus-visible{fill:#ffffff0d;stroke:#b4f277;stroke-width:1.5}
+.target-line line{stroke:#9cb0a1;stroke-width:1.5;stroke-dasharray:4 4}
+.target-line text{fill:#c7d6ca;font-size:11px;font-weight:700;paint-order:stroke;stroke:#111d16;stroke-width:4px;stroke-linejoin:round}
+.week-facts{margin:8px 0 4px}
+.week-table th,.week-table td{padding:7px 5px;font-size:12.5px}
+.week-table thead th{text-transform:none;letter-spacing:0;font-size:11.5px}
+.week-table tbody th{color:#8ba192;font-weight:600}
+.workout-done{display:inline-flex;align-items:center;gap:2px;color:#b4f277;font-weight:700}
+@media(max-width:620px){.home-tiles{grid-template-columns:minmax(0,1fr)}.home-tiles .tile:last-child{grid-column:auto}}

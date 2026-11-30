@@ -379,6 +379,49 @@ class ApiIT {
         assertTrue(advice.get("suggestions").toString().contains("Crea il tuo piano"), advice.toString());
     }
 
+    // ---------------------------------------------------------------- panoramica
+
+    @Test
+    void overviewSummarisesTodayAndTheLastSevenDays() throws Exception {
+        String token = newUserToken();
+        java.time.ZoneId rome = java.time.ZoneId.of("Europe/Rome");
+        LocalDate today = LocalDate.now(rome);
+
+        JsonNode empty = body(call(HttpMethod.GET, "/api/v1/overview", null, token));
+        assertEquals(false, empty.get("hasProfile").asBoolean());
+        assertEquals(7, empty.get("days").size());
+        assertTrue(empty.get("weight").isNull());
+        assertTrue(empty.get("coach").isNull());
+
+        putProfile(token, "80.00", "1995-05-10"); // crea anche la prima pesata (oggi)
+        call(HttpMethod.POST, "/api/v1/nutrition/entries", food(today.toString(), "LUNCH", "Pasta", 80, 282.4, 10, 56.8, 1.2), token);
+        call(HttpMethod.POST, "/api/v1/nutrition/entries", food(today.minusDays(1).toString(), "LUNCH", "Riso", 80, 284, 5.6, 63.2, 0.5), token);
+        call(HttpMethod.POST, "/api/v1/training/plan", null, token);
+        call(HttpMethod.POST, "/api/v1/training/workouts", workout(today.minusDays(2).toString(), "Gambe",
+            List.of(set("squat", "Squat", 8, 60.0))), token);
+        call(HttpMethod.POST, "/api/v1/coach/advice", null, token);
+
+        JsonNode o = body(call(HttpMethod.GET, "/api/v1/overview", null, token));
+        assertEquals(today.toString(), o.get("today").asText());
+        assertTrue(o.get("hasProfile").asBoolean());
+        assertTrue(o.get("targets").get("calories").asInt() > 0);
+        assertEquals(282.4, o.get("todayNutrition").get("kcal").asDouble(), 0.001);
+        assertEquals(1, o.get("todayEntries").asInt());
+        assertEquals(2, o.get("loggingStreak").asInt());
+        assertEquals(80.0, o.get("weight").get("latestKg").asDouble(), 0.001);
+        assertEquals(1, o.get("week").get("next").get("day").asInt()); // allenamento libero: nessuna sessione del piano fatta
+        assertEquals(3, o.get("week").get("planSessions").asInt());
+        assertTrue(o.get("coach").get("summary").asText().length() > 0);
+
+        JsonNode days = o.get("days");
+        assertEquals(today.toString(), days.get(6).get("date").asText());
+        assertEquals(282.4, days.get(6).get("kcal").asDouble(), 0.001);
+        assertEquals(284.0, days.get(5).get("kcal").asDouble(), 0.001);
+        assertTrue(days.get(4).get("kcal").isNull());
+        assertEquals(1, days.get(4).get("workouts").asInt());
+        assertEquals(80.0, days.get(6).get("weightKg").asDouble(), 0.001);
+    }
+
     // ---------------------------------------------------------------- peso unico
 
     @Test

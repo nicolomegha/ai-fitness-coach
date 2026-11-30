@@ -42,11 +42,10 @@ test('percorso completo: registrazione, onboarding, misurazioni, uscita', async 
   await register(page, email, password);
   await login(page, password);
 
-  // Primo accesso: dashboard vuota e onboarding.
-  await expect(page.getByRole('heading', { name: 'I tuoi progressi' })).toBeVisible();
-  // Scheda consiglio e chat presenti (la chat non la usiamo: con una chiave Groq consumerebbe la quota).
-  await expect(page.getByRole('region', { name: 'Il tuo coach' })).toContainText('pasti e allenamenti');
-  await expect(page.getByRole('region', { name: 'Chiedi al coach' }).getByLabel('Scrivi al coach')).toBeVisible();
+  // Primo accesso: si parte da "Oggi", con l'invito a compilare il profilo.
+  await expect(page.getByRole('navigation', { name: 'Sezioni' }).getByRole('button', { name: 'Oggi' }))
+    .toHaveAttribute('aria-current', 'page');
+  await expect(page.getByText(/compila il profilo qui a fianco/)).toBeVisible();
   await expect(page.getByRole('heading', { name: 'Raccontaci di te' })).toBeVisible();
 
   const onboarding = page.locator('form.profile-form');
@@ -62,6 +61,19 @@ test('percorso completo: registrazione, onboarding, misurazioni, uscita', async 
 
   // Il peso dell'onboarding diventa la prima misurazione (peso unico).
   await expect(page.getByRole('heading', { name: 'Tutto pronto.' })).toBeVisible();
+
+  // "Oggi" si aggiorna: obiettivo calorico (1.920 kcal), peso e invito a creare il piano.
+  await expect(page.getByRole('region', { name: 'Calorie di oggi' })).toContainText('/ 1920');
+  await expect(page.getByRole('region', { name: 'Peso' })).toContainText('80');
+  await expect(page.getByRole('region', { name: 'Allenamento' })).toContainText('Nessun piano');
+  await expect(page.getByRole('region', { name: 'La tua settimana' }).getByRole('table')).toBeVisible();
+  await expectNoHorizontalOverflow(page);
+
+  await page.getByRole('navigation', { name: 'Sezioni' }).getByRole('button', { name: 'Progressi' }).click();
+  await expect(page.getByRole('heading', { name: 'I tuoi progressi' })).toBeVisible();
+  // Scheda consiglio e chat presenti (la chat non la usiamo: con una chiave Groq consumerebbe la quota).
+  await expect(page.getByRole('region', { name: 'Il tuo coach' })).toContainText('pasti e allenamenti');
+  await expect(page.getByRole('region', { name: 'Chiedi al coach' }).getByLabel('Scrivi al coach')).toBeVisible();
 
   // Obiettivi giornalieri calcolati dal profilo (uomo, 80 kg, sedentario, 3 allenamenti, dimagrimento).
   const targets = page.getByRole('region', { name: 'Obiettivi giornalieri' });
@@ -122,7 +134,7 @@ test('nessuno scorrimento orizzontale della pagina, anche con un\'email lunga', 
   await page.goto('/');
   await register(page, email, password);
   await login(page, password);
-  await expect(page.getByRole('heading', { name: 'I tuoi progressi' })).toBeVisible();
+  await expect(page.getByRole('region', { name: 'La tua settimana' })).toBeVisible();
 
   // Attende anche il pannello profilo (onboarding), che contiene la riga con l'email.
   await expect(page.locator('.session-bar')).toBeVisible();
@@ -170,6 +182,16 @@ test('diario alimentare: aggiunge un alimento di base, confronta con gli obietti
   await expect(page.locator('.macro-progress')).toContainText('46');
   await expect(page.getByRole('region', { name: 'Ultimi 7 giorni' })).toContainText('220');
   await expectNoHorizontalOverflow(page);
+
+  // Lo stesso pasto compare in "Oggi": calorie del giorno, grafico e tabella della settimana.
+  const nav = page.getByRole('navigation', { name: 'Sezioni' });
+  await nav.getByRole('button', { name: 'Oggi' }).click();
+  await expect(page.getByRole('region', { name: 'Calorie di oggi' })).toContainText('220');
+  const week = page.getByRole('region', { name: 'La tua settimana' });
+  await expect(week.getByRole('img', { name: /1 giorno registrato, da 220 a 220 kcal/ })).toBeVisible();
+  await expect(week.getByRole('row', { name: /kcal/ })).toContainText('220');
+  await expectNoHorizontalOverflow(page);
+  await page.getByRole('button', { name: /Apri il diario/ }).click();
 
   // Eliminazione in due passaggi.
   await lunch.getByRole('button', { name: 'Elimina Petto di pollo' }).click();

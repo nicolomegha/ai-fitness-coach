@@ -1,17 +1,18 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { createRoot } from 'react-dom/client';
-import { Activity, ShieldCheck, Dumbbell, ChartNoAxesCombined, Utensils } from 'lucide-react';
+import { Activity, ShieldCheck, Dumbbell, ChartNoAxesCombined, House, Utensils } from 'lucide-react';
 import { AuthPanel } from './AuthPanel';
 import { ProfilePanel } from './ProfilePanel';
 import { Dashboard } from './Dashboard';
+import { HomePage, type View } from './HomePage';
 import { NutritionPage } from './NutritionPage';
 import { TrainingPage } from './TrainingPage';
 import { clearSession, loadSession, saveSession, type Session } from './auth';
 import './style.css';
 
-type View = 'progress' | 'nutrition' | 'training';
 const VIEW_KEY = 'formaai.view';
 const VIEWS: { value: View; label: string; icon: React.ReactNode }[] = [
+  { value: 'home', label: 'Oggi', icon: <House size={17} aria-hidden="true" /> },
   { value: 'progress', label: 'Progressi', icon: <ChartNoAxesCombined size={17} aria-hidden="true" /> },
   { value: 'nutrition', label: 'Alimentazione', icon: <Utensils size={17} aria-hidden="true" /> },
   { value: 'training', label: 'Allenamenti', icon: <Dumbbell size={17} aria-hidden="true" /> },
@@ -44,14 +45,15 @@ function App() {
   const [view, setView] = useState<View>(() => {
     try {
       const saved = sessionStorage.getItem(VIEW_KEY);
-      return VIEWS.some(v => v.value === saved) ? (saved as View) : 'progress';
+      return VIEWS.some(v => v.value === saved) ? (saved as View) : 'home';
     } catch {
-      return 'progress';
+      return 'home';
     }
   });
 
   function changeView(next: View) {
     setView(next);
+    window.scrollTo?.({ top: 0 });
     try {
       sessionStorage.setItem(VIEW_KEY, next);
     } catch {
@@ -101,7 +103,11 @@ function App() {
               </button>
             ))}
           </nav>
-          {view === 'progress' ? (
+          {view === 'home' ? (
+            <HomePage session={session} onUnauthorized={handleUnauthorized} onNavigate={changeView} dataVersion={dataVersion}>
+              {profilePanel(session)}
+            </HomePage>
+          ) : view === 'progress' ? (
             <Dashboard
               session={session}
               onUnauthorized={handleUnauthorized}

@@ -37,6 +37,7 @@ Monorepo iniziale per web app fitness. Non è pronto per produzione.
 | `GET` | `/api/v1/training/progress?exercise=` | Sì (Bearer) | Per data: carico e ripetizioni della serie migliore, massimale stimato (Epley, serie fino a 12 ripetizioni), volume, durata e distanza. `404 UNKNOWN_EXERCISE`. |
 | `GET` | `/api/v1/training/plan` | Sì (Bearer) | Piano attivo (`null` se assente) e settimana in corso: allenamenti fatti, obiettivo, sessioni del piano già svolte. |
 | `POST` | `/api/v1/training/plan` | Sì (Bearer) | Nuovo piano: con la chiave Groq lo prepara l'AI (`source: AI`, 5 al giorno per utente), senza usa le regole (`RULES`). `201`; `409 PROFILE_REQUIRED` / `NO_TRAINING_DAYS`; `429 PLAN_DAILY_LIMIT` / `AI_RATE_LIMITED`; `502 AI_UNAVAILABLE`. |
+| `GET` | `/api/v1/overview` | Sì (Bearer) | Panoramica per la pagina "Oggi": obiettivi, pasti di oggi, settimana di allenamento con la prossima sessione del piano, ultimo peso e variazione su 7 giorni, i 7 giorni (calorie, proteine, allenamenti, peso), giorni di diario di fila e ultimo consiglio del coach. |
 | `GET` | `/actuator/health` | No | Health check. |
 
 Tutti gli altri path sono negati (`denyAll`); `/error` è aperto solo perché Spring possa restituire il codice d'errore corretto (es. `400`) invece di `403`, senza esporre dettagli. Il token JWT è firmato HS256, scade dopo 60 minuti e ha issuer `ai-fitness-coach`; non esistono refresh token né logout lato server.
@@ -49,6 +50,8 @@ Schema Flyway: `V1__initial_schema.sql` (users e prime tabelle), `V2__create_fit
 - *Manuale*: nome, calorie e macronutrienti.
 
 Ogni riga salva i valori della porzione mangiata, così i totali restano corretti anche se la fonte cambia.
+
+**Oggi — pagina iniziale:** tre riquadri (calorie e proteine di oggi rispetto agli obiettivi, prossima sessione del piano e allenamenti della settimana, peso con la variazione su 7 giorni), ognuno con il pulsante verso la sezione giusta; "La tua settimana" con le calorie dei 7 giorni a barre e l'obiettivo tratteggiato (oggi più chiaro perché in corso; tooltip anche da tastiera) e una tabella con calorie, proteine, allenamenti e peso giorno per giorno; il primo suggerimento dell'ultimo consiglio del coach. Tutto da una sola richiesta (`/overview`).
 
 **Allenamenti — sezione "Allenamenti":**
 - *Questa settimana*: allenamenti fatti rispetto ai giorni del profilo e sessioni del piano già svolte, ognuna con "Inizia".
@@ -187,7 +190,7 @@ Piano per completare l'app (monitoraggio di allenamento e alimentazione sui dati
 - ~~Fase 2: diario alimentare, con ricerca alimenti su Open Food Facts e stima dei valori nutrizionali con l'AI da una descrizione libera~~ (fatta).
 - ~~Fase 3: diario allenamenti dettagliato (esercizi, serie, ripetizioni, carichi) con piano settimanale generato dal coach~~ (fatta).
 - ~~Fase 4: coach e chat che usano anche alimentazione e allenamenti; correzione del fabbisogno sul dato reale osservato~~ (fatta).
-- Fase 5: dashboard unificata "Oggi" e "Settimana".
+- ~~Fase 5: dashboard unificata "Oggi" e "Settimana"~~ (fatta).
 
 Altro:
 1. Rate limit su login e registrazione, verifica email.
