@@ -240,7 +240,7 @@ test('allenamenti: sceglie tipi combinati, attrezzatura e durata e riceve il pia
   await onboarding.getByLabel('Peso (kg)').fill('70');
   await onboarding.getByLabel('Data di nascita').fill('1992-04-04');
   await onboarding.getByText('Uomo', { exact: true }).click();
-  await onboarding.getByText('Moderata', { exact: true }).click();
+  await onboarding.getByText('Leggera', { exact: true }).click();
   await onboarding.getByText('Mantenermi', { exact: true }).click();
   await onboarding.getByText('Principiante', { exact: true }).click();
   await onboarding.locator('.choices.days').getByText('3', { exact: true }).click();
