@@ -31,6 +31,7 @@
   --tabbar-h:64px;
   --safe-b:env(safe-area-inset-bottom,0px);
 
+  color-scheme:dark;
   color:var(--ink);
   background:var(--night);
   font-variant-numeric:tabular-nums;
@@ -233,3 +234,7 @@ h1{letter-spacing:-1.5px}
 }
 @media (prefers-reduced-motion:reduce){.bubble,.typing-dots i{animation:none}}
 @media (min-width:761px){.chat-panel{bottom:24px;height:min(680px,calc(100vh - 48px))}}
+
+/* Caselle e scelte nel colore della sezione. */
+input[type=checkbox],input[type=radio]{accent-color:var(--accent)}
+.shopping input[type=checkbox]{width:20px;height:20px}

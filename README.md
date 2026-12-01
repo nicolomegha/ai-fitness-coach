@@ -1,8 +1,93 @@
-# AI Fitness Coach — scaffold Release 0.1
+# FormaAI
 
-Monorepo iniziale per web app fitness. Non è pronto per produzione.
+**Coach di allenamento e alimentazione che impara dai tuoi dati.** Diario dei pasti con foto e codice a barre, allenamento guidato con progressione dei carichi, check-in settimanale che ricalcola gli obiettivi sul fabbisogno reale, menu e lista della spesa, e un coach in chat che conosce profilo, pasti e allenamenti. Web app installabile sul telefono (PWA), in italiano.
 
-## Stato reale
+<p align="center">
+  <img src="docs/screenshots/demo.gif" alt="FormaAI sul telefono: anelli di oggi, check-in, diario, menu, lista della spesa, progressi e allenamento guidato" width="300">
+</p>
+
+| Oggi | Check-in settimanale | Diario | Allenamento guidato |
+|---|---|---|---|
+| <img src="docs/screenshots/phone-home.png" alt="Pagina Oggi con gli anelli di calorie, proteine e allenamenti" width="200"> | <img src="docs/screenshots/phone-checkin.png" alt="Check-in della settimana con peso medio, calorie, proteine, allenamenti e consigli" width="200"> | <img src="docs/screenshots/phone-diary.png" alt="Diario alimentare di oggi con calorie e macronutrienti" width="200"> | <img src="docs/screenshots/phone-workout.png" alt="Allenamento in corso con i carichi della volta scorsa e il suggerimento di progressione" width="200"> |
+| **Menu settimanale** | **Lista della spesa** | **Progressi** | **Coach** |
+| <img src="docs/screenshots/phone-menu.png" alt="Menu settimanale generato sugli obiettivi" width="200"> | <img src="docs/screenshots/phone-shopping.png" alt="Lista della spesa divisa per reparto" width="200"> | <img src="docs/screenshots/phone-progress.png" alt="Progressi: peso, vita e obiettivi giornalieri" width="200"> | <img src="docs/screenshots/phone-chat.png" alt="Chat con il coach con domande suggerite" width="200"> |
+
+<img src="docs/screenshots/desktop-home.png" alt="FormaAI su desktop" width="100%">
+
+> Le immagini vengono dall'account demo (dati inventati): `node scripts/seed-demo.mjs`, poi `node frontend/scripts/capture-screenshots.mjs`.
+
+## Cosa fa
+
+- **Obiettivi che si adattano.** Calorie e macro partono dal profilo (Mifflin-St Jeor) e, con abbastanza diario e pesate, passano al fabbisogno osservato: quello che mangi confrontato con come cambia il peso.
+- **Diario veloce.** Database alimenti, ricerca, recenti, codice a barre (Open Food Facts, lettore nel browser con fallback WebAssembly) e stima da foto o descrizione con un modello di visione.
+- **Allenamento guidato.** Piano costruito su attività, attrezzatura e durata scelte; in palestra mostra i carichi della volta scorsa, suggerisce la progressione (doppia progressione) e tiene il timer di recupero, che resta esatto anche se il telefono va in standby.
+- **Check-in del lunedì.** Riepilogo della settimana con cosa è andato bene, fino a 4 consigli concreti e, se gli obiettivi sono cambiati, il perché e la proposta di rigenerare il menu.
+- **Menu e spesa.** Menu settimanale sugli obiettivi, sostituzione dei singoli alimenti, lista della spesa per reparto con i cibi cotti convertiti nel peso da comprare.
+- **Coach in chat.** Risposte basate sui dati dell'utente; le modifiche al menu proposte in chat si applicano solo dopo conferma.
+- **App sul telefono.** Installabile, consultabile offline, promemoria push (diario, allenamento, pesata, check-in).
+
+## Scelte tecniche
+
+- **Privacy by design.** Consensi separati e versionati per dati sanitari e AI (registro storico), nessuna chiamata AI senza consenso (un unico punto di controllo nel backend), export completo dei dati e cancellazione dell'account. Gli alimenti cercati online non portano dati personali.
+- **Sessioni sicure.** Token di accesso di 15 minuti e token di rinnovo in cookie HttpOnly SameSite=Strict che ruota a ogni uso; il riuso di un token già usato chiude tutte le sessioni di quel login. Token monouso (verifica email, reset password) salvati solo come hash; limiti ai tentativi persistiti nel database.
+- **Web Push senza librerie.** Cifratura RFC 8291 (aes128gcm) e firma VAPID ES256 con la sola JDK, verificate sull'esempio dell'RFC; endpoint ammessi solo verso i servizi push noti (niente SSRF).
+- **Robustezza.** Quote AI giornaliere atomiche, request id nei log, metriche Prometheus su porta di gestione separata, errori con codici stabili per il frontend.
+- **Qualità.** CI su GitHub Actions: test unitari e di integrazione (PostgreSQL vero) per il backend, test dei componenti per il frontend, end-to-end Playwright su desktop e mobile. I test non fanno chiamate AI reali.
+
+## Architettura
+
+```mermaid
+flowchart TB
+  subgraph Client["Telefono / browser"]
+    direction LR
+    UI["React 19 + TypeScript<br/>Vite · PWA installabile"]
+    SW["Service worker<br/>offline + notifiche"]
+  end
+  subgraph Backend["Backend · Spring Boot 3.4 · Java 21"]
+    direction LR
+    SEC["Spring Security<br/>JWT + refresh a rotazione"]
+    MOD["Profilo e obiettivi · diario · allenamento<br/>check-in · menu · coach · privacy"]
+    GUARD["Consenso AI<br/>+ quote giornaliere"]
+    SCHED["Promemoria"] --> PUSH["Web Push<br/>RFC 8291 + VAPID"]
+    SEC --> MOD --> GUARD
+  end
+  subgraph Ext["Dati e servizi esterni"]
+    direction LR
+    DB[("PostgreSQL<br/>Flyway")]
+    GROQ["Groq<br/>LLM + visione"]
+    OFF["Open Food Facts"]
+    MAIL["SMTP"]
+    PS["Servizi push<br/>Apple · Google · Mozilla"]
+  end
+  UI -- "REST /api/v1" --> SEC
+  MOD --> DB
+  MOD --> OFF
+  MOD --> MAIL
+  GUARD --> GROQ
+  PUSH --> PS -.-> SW
+```
+
+**Stack:** Java 21 · Spring Boot 3.4 · Spring Security · PostgreSQL · Flyway · React 19 · TypeScript · Vite · Workbox · Vitest · Playwright · Docker Compose · GitHub Actions.
+
+## Avvio rapido
+
+```bash
+cp .env.example .env            # poi compila i valori (vedi "Variabili d'ambiente")
+docker compose up -d            # PostgreSQL + Mailpit
+cd backend && mvn spring-boot:run
+cd frontend && npm install && npm run dev   # http://localhost:5173
+node scripts/seed-demo.mjs      # facoltativo: account demo con 8 settimane di dati
+```
+
+L'account demo è `demo@formaai.test`; la password è in `scripts/seed-demo.mjs` (vale solo in locale). Lo script non fa chiamate AI.
+
+---
+
+## Documentazione tecnica
+
+Stato del progetto: prototipo funzionante, non ancora in produzione (manca l'hosting con HTTPS e la revisione legale dell'informativa privacy).
+
+### API e funzioni
 **Backend** (Spring Boot 3.4, Java 21, PostgreSQL + Flyway, autenticazione JWT Bearer stateless):
 
 | Metodo | Path | Autenticazione | Note |
@@ -122,9 +207,9 @@ Ogni riga salva i valori della porzione mangiata, così i totali restano corrett
 - **Da non autenticati:** pagina di presentazione con due schede, **Accedi** e **Registrati**; dopo la registrazione si passa al login con l'email già compilata.
 - **Dopo il login — dashboard:** selettore di periodo (7/30/90 giorni, 1 anno); riquadri con peso attuale, vita e numero di misurazioni, con le variazioni del periodo da `GET /measurements/trend` (neutre, senza verde/rosso: se calare è un bene dipende dall'obiettivo); grafico SVG del peso con crosshair, tooltip e navigazione da tastiera (frecce, Inizio/Fine, Esc); storico in tabella, che è anche la vista accessibile dei dati, con eliminazione a conferma in due passaggi.
 - **Colonna laterale:** modulo **Nuova misurazione** (data, peso, vita, fianchi, petto; almeno un valore) e pannello profilo: **onboarding** se il profilo manca, altrimenti riepilogo con **Modifica profilo**; email ed **Esci** in fondo.
-- Il token è salvato in `sessionStorage` (sparisce chiudendo la scheda); la sessione si chiude alla scadenza del JWT o se il backend risponde `401`.
+- Il token di accesso resta in memoria e in `sessionStorage`; la sessione si rinnova da sola con il cookie di rinnovo (30 giorni) e si chiude con il logout o se il rinnovo non è più valido.
 
-**Non ancora implementati:** refresh token e logout lato server; storico dei consigli; conversazioni della chat salvate sul server.
+**Non ancora implementati:** storico dei consigli; conversazioni della chat salvate sul server.
 
 ## Prerequisiti
 - Node.js 20+ e npm
