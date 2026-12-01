@@ -82,6 +82,7 @@ export type Reminders = {
   weighEnabled: boolean;
   weighDay: number;
   weighTime: string;
+  checkinEnabled?: boolean | null;
 };
 
 export type NotificationConfig = { available: boolean; publicKey: string | null; devices: number; reminders: Reminders };

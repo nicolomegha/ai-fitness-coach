@@ -32,10 +32,19 @@ public class MealPlanController {
 
     private final MealPlanService service;
     private final MealPlanEditor editor;
+    private final ShoppingListService shopping;
 
-    public MealPlanController(MealPlanService service, MealPlanEditor editor) {
+    public MealPlanController(MealPlanService service, MealPlanEditor editor, ShoppingListService shopping) {
         this.service = service;
         this.editor = editor;
+        this.shopping = shopping;
+    }
+
+    /** Lista della spesa del menu attivo; {@code days} (1 = lunedì) per limitarla ad alcuni giorni. */
+    @GetMapping("/shopping-list")
+    public ShoppingListService.ShoppingList shoppingList(@AuthenticationPrincipal Jwt jwt,
+                                                         @RequestParam(required = false) List<Integer> days) {
+        return shopping.build(userId(jwt), days);
     }
 
     @GetMapping

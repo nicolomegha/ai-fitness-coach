@@ -37,6 +37,7 @@ class MealPlanControllerSecurityTest {
     @MockitoBean private JwtDecoder jwtDecoder;
     @MockitoBean private MealPlanService service;
     @MockitoBean private MealPlanEditor editor;
+    @MockitoBean private ShoppingListService shopping;
 
     private static RequestPostProcessor user() {
         return jwt().jwt(t -> t.subject(USER_ID.toString()));

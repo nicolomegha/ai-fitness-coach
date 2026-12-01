@@ -96,13 +96,13 @@ class ApiIT {
     void migrationsProduceExpectedSchema() {
         List<String> versions = jdbc.queryForList(
             "select version from flyway_schema_history where success order by installed_rank", String.class);
-        assertEquals(List.of("1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12", "13", "14"), versions);
+        assertEquals(List.of("1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12", "13", "14", "15"), versions);
 
         List<String> tables = jdbc.queryForList(
             "select table_name from information_schema.tables where table_schema = 'public' "
                 + "and table_name <> 'flyway_schema_history' order by table_name", String.class);
         assertEquals(List.of("auth_attempts", "body_measurements", "coach_advice", "consents", "daily_usage", "fitness_profiles", "food_entries", "meal_plans",
-            "one_time_tokens", "push_subscriptions", "refresh_tokens", "reminder_settings", "training_plans", "training_preferences", "users", "workout_sets", "workouts"), tables);
+            "one_time_tokens", "push_subscriptions", "refresh_tokens", "reminder_settings", "training_plans", "training_preferences", "users", "weekly_checkins", "workout_sets", "workouts"), tables);
     }
 
     // ---------------------------------------------------------------- auth
@@ -962,6 +962,53 @@ class ApiIT {
         assertEquals(8, ex.get("suggestion").get("reps").asInt());
         assertTrue(ex.get("suggestion").get("text").asText().contains("22,5 kg"));
         assertEquals(404, call(HttpMethod.GET, "/api/v1/training/plan/sessions/7", null, token).getStatusCode().value());
+    }
+
+    @Test
+    void weeklyCheckInAndShoppingList() throws Exception {
+        String token = newUserToken();
+        assertEquals(204, call(HttpMethod.GET, "/api/v1/checkins/latest", null, token).getStatusCode().value()); // senza profilo
+        putProfile(token, "80.00", "1995-05-10");
+
+        // Settimana scorsa (lunedì-domenica, fuso di Roma): pasti in 3 giorni.
+        LocalDate monday = LocalDate.now(java.time.ZoneId.of("Europe/Rome"))
+            .with(java.time.temporal.TemporalAdjusters.previousOrSame(java.time.DayOfWeek.MONDAY)).minusWeeks(1);
+        for (int i = 0; i < 3; i++) {
+            assertEquals(201, call(HttpMethod.POST, "/api/v1/nutrition/entries", food(monday.plusDays(i).toString(), "LUNCH", "Pasta", 300, 1500, 60, 250, 20), token).getStatusCode().value());
+        }
+        ResponseEntity<String> res = call(HttpMethod.GET, "/api/v1/checkins/latest", null, token);
+        assertEquals(200, res.getStatusCode().value());
+        JsonNode checkIn = body(res);
+        assertEquals(monday.toString(), checkIn.get("checkIn").get("weekStart").asText());
+        assertEquals(3, checkIn.get("checkIn").get("nutrition").get("daysLogged").asInt());
+        assertEquals(1500, checkIn.get("checkIn").get("nutrition").get("avgKcal").asInt());
+        assertEquals(false, checkIn.get("seen").asBoolean());
+        assertTrue(checkIn.get("checkIn").get("suggestions").toString().contains("3 giorni"));
+
+        // Salvato la prima volta: dati aggiunti dopo non cambiano il check-in di quella settimana.
+        call(HttpMethod.POST, "/api/v1/nutrition/entries", food(monday.plusDays(4).toString(), "LUNCH", "Pasta", 300, 1500, 60, 250, 20), token);
+        JsonNode again = body(call(HttpMethod.GET, "/api/v1/checkins/latest", null, token));
+        assertEquals(3, again.get("checkIn").get("nutrition").get("daysLogged").asInt());
+        assertEquals(checkIn.get("createdAt").asText(), again.get("createdAt").asText());
+
+        assertEquals(204, call(HttpMethod.POST, "/api/v1/checkins/" + monday + "/seen", null, token).getStatusCode().value());
+        assertEquals(404, call(HttpMethod.POST, "/api/v1/checkins/2020-01-06/seen", null, token).getStatusCode().value());
+        JsonNode history = body(call(HttpMethod.GET, "/api/v1/checkins", null, token));
+        assertEquals(1, history.size());
+        assertEquals(true, history.get(0).get("seen").asBoolean());
+
+        // Lista della spesa dal menu (a regole, senza chiave Groq).
+        assertEquals(404, call(HttpMethod.GET, "/api/v1/nutrition/plan/shopping-list", null, token).getStatusCode().value());
+        call(HttpMethod.POST, "/api/v1/nutrition/plan", null, token);
+        JsonNode week = body(call(HttpMethod.GET, "/api/v1/nutrition/plan/shopping-list", null, token));
+        assertEquals(7, week.get("days").size());
+        JsonNode two = body(call(HttpMethod.GET, "/api/v1/nutrition/plan/shopping-list?days=1&days=2", null, token));
+        assertEquals("[1,2]", two.get("days").toString());
+        assertTrue(two.get("groups").size() >= 3);
+        double weekGrams = 0, twoGrams = 0;
+        for (JsonNode g : week.get("groups")) for (JsonNode i : g.get("items")) weekGrams += i.get("grams").asDouble();
+        for (JsonNode g : two.get("groups")) for (JsonNode i : g.get("items")) twoGrams += i.get("grams").asDouble();
+        assertTrue(twoGrams > 0 && twoGrams < weekGrams);
     }
 
     /** Token dall'ultima email con quel tipo di link inviata a {@code email}. */

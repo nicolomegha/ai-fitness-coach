@@ -517,3 +517,31 @@ footer .link-button.inline{color:inherit}
 .set-check[aria-pressed=true]{background:#b4f277;border-color:#b4f277;color:#0c1b0f}
 .live-foot{justify-content:space-between}
 .live-cancel{font-size:13px;color:#c7d6ca}
+/* Check-in settimanale */
+.checkin{display:grid;gap:12px}
+.checkin.new{border-color:#b4f277}
+.checkin h3{display:flex;align-items:center;gap:8px}.checkin h3 svg{color:#b4f277}
+.checkin-stats{margin:0;display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px}
+.checkin-stats div{background:#0b1610;border:1px solid #304338;border-radius:12px;padding:10px 12px}
+.checkin-stats dt{font-size:10.5px;letter-spacing:1px;text-transform:uppercase;color:#8ba192}
+.checkin-stats dd{margin:4px 0 0;font-weight:800;font-size:17px}
+.checkin-stats dd.muted-note{font-weight:400;font-size:11.5px;margin-top:2px}
+.checkin-details{display:grid;gap:10px}
+.checkin-list{list-style:none;margin:0;padding:0;display:grid;gap:8px}
+.checkin-list li{display:flex;gap:8px;font-size:13.5px;line-height:1.5}
+.checkin-list li svg{flex:none;margin-top:3px;color:#e7d36b}
+.checkin-list.good li svg{color:#b4f277}
+.checkin .link-button{justify-self:start}
+.checkin-menu .secondary.compact{width:auto;display:inline-flex;margin:0}
+/* Lista della spesa */
+.shopping{display:grid;gap:10px;margin:10px 0;padding:12px 14px;border:1px solid #4f6b57;border-radius:14px;background:#0f1a14}
+.shopping-head{display:flex;align-items:center;justify-content:space-between}
+.shopping-head h4{margin:0;display:flex;align-items:center;gap:7px}.shopping-head svg{color:#b4f277}
+.shopping-group h5{margin:6px 0 4px;font-size:11px;letter-spacing:1.2px;text-transform:uppercase;color:#8ba192}
+.shopping-group ul{list-style:none;margin:0;padding:0}
+.shopping-group label{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:10px;align-items:center;margin:0;padding:7px 2px;border-bottom:1px solid #1c2d22;font-weight:500;cursor:pointer}
+.shopping-group input{width:18px;height:18px;margin:0;padding:0;accent-color:#b4f277}
+.shopping-qty{font-weight:700;font-variant-numeric:tabular-nums;color:#c7d6ca}
+.shopping-group li.checked .shopping-name,.shopping-group li.checked .shopping-qty{text-decoration:line-through;color:#5d7a63}
+.shopping .row-actions .secondary.compact{width:auto;display:inline-flex;margin:0}
+.coach-actions{flex-wrap:wrap}

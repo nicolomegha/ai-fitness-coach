@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { ArrowLeftRight, Check, ChefHat, Dumbbell, Lightbulb, Plus, RefreshCw, X } from 'lucide-react';
+import { ArrowLeftRight, Check, ChefHat, Dumbbell, Lightbulb, Plus, RefreshCw, ShoppingCart, X } from 'lucide-react';
 import { statusOf, type Session } from './auth';
 import {
   MEAL_PLAN_CHANGED,
@@ -15,6 +15,7 @@ import {
   type PlanMeal,
 } from './mealPlan';
 import { fmt, fmt1, isoDate } from './nutrition';
+import { ShoppingListPanel } from './ShoppingListPanel';
 
 type Props = {
   session: Session;
@@ -25,6 +26,7 @@ type Props = {
 
 /** Menu settimanale consigliato: 7 giorni, pasti con alimenti e grammi, "aggiungi al diario di oggi". */
 export function MealPlanView({ session, onUnauthorized, onApplied }: Props) {
+  const [shopping, setShopping] = useState(false);
   const [state, setState] = useState<MealPlanState | null>(null);
   const [day, setDay] = useState(1);
   const [busy, setBusy] = useState(false);
@@ -239,10 +241,19 @@ export function MealPlanView({ session, onUnauthorized, onApplied }: Props) {
           {error}
         </div>
       )}
+      {shopping && plan && (
+        <ShoppingListPanel session={session} planId={plan.id} today={state?.today ?? 1}
+          onClose={() => setShopping(false)} onUnauthorized={onUnauthorized} />
+      )}
       <div className="coach-actions">
         <button type="button" className="secondary compact" onClick={() => void generate()} disabled={busy || state === null}>
           <RefreshCw size={15} /> {plan ? 'Nuovo menu' : 'Crea il mio menu'}
         </button>
+        {plan && !shopping && (
+          <button type="button" className="secondary compact" onClick={() => setShopping(true)}>
+            <ShoppingCart size={15} /> Lista della spesa
+          </button>
+        )}
       </div>
       <p className="coach-disclaimer">
         {plan?.source === 'AI'

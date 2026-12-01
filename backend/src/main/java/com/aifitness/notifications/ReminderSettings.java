@@ -47,6 +47,13 @@ public class ReminderSettings {
     @Column(name = "weigh_time", nullable = false)
     LocalTime weighTime;
 
+    /** Promemoria del check-in settimanale: lunedì alle 9. */
+    @Column(name = "checkin_enabled", nullable = false)
+    boolean checkinEnabled;
+
+    @Column(name = "last_checkin")
+    java.time.LocalDate lastCheckin;
+
     @Column(name = "last_diary")
     LocalDate lastDiary;
 

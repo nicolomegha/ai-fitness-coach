@@ -82,7 +82,8 @@ public class ReminderScheduler {
         boolean diaryDue = s.diaryEnabled && time.equals(s.diaryTime);
         boolean workoutDue = s.workoutEnabled && time.equals(s.workoutTime) && days(s.workoutDays).contains(weekday);
         boolean weighDue = s.weighEnabled && time.equals(s.weighTime) && weekday == s.weighDay;
-        if (!diaryDue && !workoutDue && !weighDue) return;
+        boolean checkinDue = s.checkinEnabled && weekday == 1 && time.equals(CHECKIN_TIME);
+        if (!diaryDue && !workoutDue && !weighDue && !checkinDue) return;
         if (!consents.hasHealthDataConsent(s.userId)) return;
         List<PushSubscription> subs = subscriptions.findByUserId(s.userId);
         if (subs.isEmpty()) return;
@@ -95,10 +96,15 @@ public class ReminderScheduler {
             && claimed(() -> settings.claimWorkout(s.userId, today))) {
             send(subs, "Allenamento", "Oggi è un giorno di allenamento: quando hai finito, registralo.", "/?view=training", "workout");
         }
+        if (checkinDue && claimed(() -> settings.claimCheckin(s.userId, today))) {
+            send(subs, "Check-in settimanale", "Il riepilogo della settimana è pronto: com'è andata e cosa migliorare.", "/?view=home", "checkin");
+        }
         if (weighDue && !weighedRecently(s.userId, now) && claimed(() -> settings.claimWeigh(s.userId, today))) {
             send(subs, "Pesata settimanale", "È il giorno della pesata: al mattino, a digiuno, sempre nelle stesse condizioni.", "/?view=progress", "weigh");
         }
     }
+
+    static final LocalTime CHECKIN_TIME = LocalTime.of(9, 0);
 
     private boolean weighedRecently(java.util.UUID userId, Instant now) {
         return measurements.findFirstByUserIdAndWeightKgIsNotNullOrderByMeasuredAtDesc(userId)

@@ -73,6 +73,8 @@ public class SecurityConfig {
                                 "/api/v1/users/me/password",
                                 "/api/v1/users/me/verification",
                                 "/api/v1/notifications",
+                                "/api/v1/checkins",
+                                "/api/v1/checkins/**",
                                 "/api/v1/notifications/**",
                                 "/api/v1/fitness/profile",
                                 "/api/v1/fitness/targets",

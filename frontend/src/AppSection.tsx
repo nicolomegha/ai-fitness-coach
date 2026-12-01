@@ -229,6 +229,9 @@ function NotificationsBlock({ session, onUnauthorized }: Props) {
             {WEEKDAYS.map(d => <option key={d.value} value={d.value}>{d.label}</option>)}
           </select>
         </ReminderRow>
+        <ReminderRow id={`${id}-checkin`} label="Check-in settimanale" hint="Il lunedì alle 9: il riepilogo della settimana è pronto"
+          enabled={reminders.checkinEnabled === true} time="09:00" fixedTime
+          onToggle={v => set({ checkinEnabled: v })} onTime={() => undefined} />
         <button type="submit" className="secondary compact"
           disabled={busy || (reminders.workoutEnabled && reminders.workoutDays.length === 0)}>
           Salva i promemoria
@@ -242,7 +245,7 @@ function NotificationsBlock({ session, onUnauthorized }: Props) {
   );
 }
 
-function ReminderRow({ id, label, hint, enabled, time, onToggle, onTime, children }: {
+function ReminderRow({ id, label, hint, enabled, time, onToggle, onTime, children, fixedTime = false }: {
   id: string;
   label: string;
   hint: string;
@@ -251,6 +254,8 @@ function ReminderRow({ id, label, hint, enabled, time, onToggle, onTime, childre
   onToggle: (v: boolean) => void;
   onTime: (v: string) => void;
   children?: React.ReactNode;
+  /** Orario non modificabile (es. check-in del lunedì alle 9). */
+  fixedTime?: boolean;
 }) {
   return (
     <div className={`reminder-row${enabled ? ' on' : ''}`}>
@@ -262,7 +267,7 @@ function ReminderRow({ id, label, hint, enabled, time, onToggle, onTime, childre
           <small id={`${id}-hint`}>{hint}</small>
         </label>
       </div>
-      {enabled && (
+      {enabled && !fixedTime && (
         <div className="reminder-when">
           {children}
           <label className="sr-only" htmlFor={`${id}-time`}>Orario di {label}</label>

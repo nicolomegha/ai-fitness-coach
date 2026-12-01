@@ -40,7 +40,7 @@ public class NotificationService {
     /** Promemoria: orari "HH:mm" nel fuso indicato; workoutDays e weighDay con 1 = lunedì. */
     public record Reminders(String timezone, boolean diaryEnabled, String diaryTime, boolean workoutEnabled,
                             List<Integer> workoutDays, String workoutTime, boolean weighEnabled, int weighDay,
-                            String weighTime) {}
+                            String weighTime, Boolean checkinEnabled) {}
 
     /** @param available le notifiche push sono configurate sul server */
     public record Config(boolean available, String publicKey, long devices, Reminders reminders) {}
@@ -86,7 +86,7 @@ public class NotificationService {
     @Transactional(readOnly = true)
     public Reminders reminders(UUID userId) {
         return settings.findById(userId).map(NotificationService::toDto)
-            .orElse(new Reminders("Europe/Rome", false, "21:00", false, List.of(1, 3, 5), "18:30", false, 1, "08:00"));
+            .orElse(new Reminders("Europe/Rome", false, "21:00", false, List.of(1, 3, 5), "18:30", false, 1, "08:00", false));
     }
 
     @Transactional
@@ -112,6 +112,7 @@ public class NotificationService {
         s.weighEnabled = r.weighEnabled();
         s.weighDay = r.weighDay();
         s.weighTime = time(r.weighTime());
+        s.checkinEnabled = Boolean.TRUE.equals(r.checkinEnabled());
         s.updatedAt = clock.instant();
         settings.save(s);
         return toDto(s);
@@ -163,7 +164,7 @@ public class NotificationService {
         List<Integer> days = s.workoutDays.isBlank() ? List.of()
             : Arrays.stream(s.workoutDays.split(",")).map(Integer::valueOf).toList();
         return new Reminders(s.timezone, s.diaryEnabled, HH_MM.format(s.diaryTime), s.workoutEnabled, days,
-            HH_MM.format(s.workoutTime), s.weighEnabled, s.weighDay, HH_MM.format(s.weighTime));
+            HH_MM.format(s.workoutTime), s.weighEnabled, s.weighDay, HH_MM.format(s.weighTime), s.checkinEnabled);
     }
 
     public static class InvalidRequestException extends RuntimeException {

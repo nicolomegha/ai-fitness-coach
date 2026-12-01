@@ -1,3 +1,4 @@
+import { CheckInCard } from './CheckInCard';
 import { useCallback, useEffect, useState, type ReactNode } from 'react';
 import { ArrowRight, CheckCircle2, Dumbbell, Flame, Play, Scale, Sparkles, UserRound, Utensils } from 'lucide-react';
 import { statusOf, type Session } from './auth';
@@ -67,6 +68,10 @@ export function HomePage({ session, onUnauthorized, onNavigate, children, dataVe
               <UserRound size={17} /> Compila il profilo
             </button>
           </section>
+        )}
+
+        {data?.hasProfile && (
+          <CheckInCard session={session} onUnauthorized={onUnauthorized} onOpenNutrition={() => onNavigate('nutrition')} />
         )}
 
         {data === null ? (

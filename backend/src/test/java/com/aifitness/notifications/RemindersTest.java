@@ -130,15 +130,15 @@ class RemindersTest {
     @Test
     void remindersAndSubscriptionsAreValidated() {
         NotificationService service = new NotificationService(subs, settings, sender, new ObjectMapper(), Clock.fixed(MONDAY_21_ROME, ZoneOffset.UTC));
-        var ok = new NotificationService.Reminders("Europe/Rome", true, "21:30", true, List.of(5, 1, 1), "07:05", false, 7, "08:00");
+        var ok = new NotificationService.Reminders("Europe/Rome", true, "21:30", true, List.of(5, 1, 1), "07:05", false, 7, "08:00", true);
         var saved = service.saveReminders(USER, ok);
         assertEquals(List.of(1, 5), saved.workoutDays());
         assertEquals("07:05", saved.workoutTime());
 
-        assertCode("INVALID_REMINDERS", () -> service.saveReminders(USER, new NotificationService.Reminders("Marte/Base", true, "21:00", false, List.of(), "08:00", false, 1, "08:00")));
-        assertCode("INVALID_REMINDERS", () -> service.saveReminders(USER, new NotificationService.Reminders("Europe/Rome", true, "25:00", false, List.of(), "08:00", false, 1, "08:00")));
-        assertCode("INVALID_REMINDERS", () -> service.saveReminders(USER, new NotificationService.Reminders("Europe/Rome", false, "21:00", true, List.of(), "08:00", false, 1, "08:00")));
-        assertCode("INVALID_REMINDERS", () -> service.saveReminders(USER, new NotificationService.Reminders("Europe/Rome", false, "21:00", false, List.of(8), "08:00", false, 1, "08:00")));
+        assertCode("INVALID_REMINDERS", () -> service.saveReminders(USER, new NotificationService.Reminders("Marte/Base", true, "21:00", false, List.of(), "08:00", false, 1, "08:00", null)));
+        assertCode("INVALID_REMINDERS", () -> service.saveReminders(USER, new NotificationService.Reminders("Europe/Rome", true, "25:00", false, List.of(), "08:00", false, 1, "08:00", null)));
+        assertCode("INVALID_REMINDERS", () -> service.saveReminders(USER, new NotificationService.Reminders("Europe/Rome", false, "21:00", true, List.of(), "08:00", false, 1, "08:00", null)));
+        assertCode("INVALID_REMINDERS", () -> service.saveReminders(USER, new NotificationService.Reminders("Europe/Rome", false, "21:00", false, List.of(8), "08:00", false, 1, "08:00", null)));
 
         var badEndpoint = new NotificationService.SubscriptionRequest("https://evil.example/x",
             new NotificationService.SubscriptionRequest.Keys("BCVxsr7N_eNgVRqvHtD0zTZsEc6-VV-JvLexhqUzORcxaOzi6-AYWXvTBHm4bjyPjs7Vd8pZGH6SRpkNtoIAiw4", "BTBZMqHH6r4Tts7J_aSIgg"));
