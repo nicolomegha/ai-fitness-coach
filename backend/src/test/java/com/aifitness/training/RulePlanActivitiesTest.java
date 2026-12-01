@@ -80,6 +80,15 @@ class RulePlanActivitiesTest {
         List<String> withBar = keys(generator.generate(input("INTERMEDIATE", Set.of("BAR", "DUMBBELLS"), 60, new Activity("BODYWEIGHT", 2))));
         assertTrue(withBar.contains("pull-up"));
         assertTrue(withBar.contains("goblet-squat"));
+
+        // Trazioni e dip: poche ripetizioni anche con l'obiettivo dimagrimento.
+        PlanContent loss = generator.generate(new RulePlanGenerator.Input("WEIGHT_LOSS", "INTERMEDIATE",
+            List.of(new Activity("BODYWEIGHT", 2)), null, Set.of("BAR"), 45));
+        loss.sessions().forEach(s -> s.exercises().stream()
+            .filter(e -> List.of("pull-up", "chin-up", "dips").contains(e.exerciseKey()))
+            .forEach(e -> assertEquals("5-10", e.reps(), e.name())));
+        assertEquals("a, b e c", RulePlanGenerator.joinItalian(List.of("a", "b", "c")));
+        assertEquals("a e b", RulePlanGenerator.joinItalian(List.of("a", "b")));
     }
 
     @Test

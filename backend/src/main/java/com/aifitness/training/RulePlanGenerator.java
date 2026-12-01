@@ -108,6 +108,9 @@ public class RulePlanGenerator {
             List.of("inverted-row", "band-pull-apart", "rear-delt-fly", "superman"), List.of("step-up", "lunge"),
             List.of("push-up"), List.of("side-plank")));
 
+    /** Esercizi a corpo libero difficili: poche ripetizioni, anche per chi vuole dimagrire. */
+    private static final Set<String> HARD_BODYWEIGHT = Set.of("pull-up", "chin-up", "dips", "pike-push-up", "inverted-row");
+
     private static final Map<String, String> BODYWEIGHT_BEGINNER = Map.of(
         "pull-up", "inverted-row", "chin-up", "inverted-row", "dips", "push-up", "squat-jump", "bodyweight-squat",
         "pike-push-up", "push-up", "bulgarian-split-squat", "lunge", "hollow-hold", "dead-bug");
@@ -257,7 +260,8 @@ public class RulePlanGenerator {
             exercises.add(timed
                 ? new PlanExercise(k, name(k), sets, timedReps, 45, null)
                 : new PlanExercise(k, name(k), sets,
-                    in.beginner() ? "6-10" : "WEIGHT_LOSS".equals(in.goal()) ? "12-20" : "8-15",
+                    HARD_BODYWEIGHT.contains(k) ? (in.beginner() ? "4-8" : "5-10")
+                        : in.beginner() ? "6-10" : "WEIGHT_LOSS".equals(in.goal()) ? "12-20" : "8-15",
                     "MUSCLE_GAIN".equals(in.goal()) ? 90 : 60,
                     in.beginner() ? null : "Fermati 1-2 ripetizioni prima del cedimento."));
         }
@@ -487,8 +491,14 @@ public class RulePlanGenerator {
             case "MUSCLE_GAIN" -> "Massa muscolare";
             default -> "In forma";
         };
-        String title = goal + " con " + in.activities().stream().map(a -> label(a, in)).collect(Collectors.joining(" e "));
+        String title = goal + " con " + joinItalian(in.activities().stream().map(a -> label(a, in)).toList());
         return title.length() > 80 ? title.substring(0, 80) : title;
+    }
+
+    /** "a", "a e b", "a, b e c". */
+    static String joinItalian(List<String> items) {
+        if (items.size() <= 1) return String.join("", items);
+        return String.join(", ", items.subList(0, items.size() - 1)) + " e " + items.get(items.size() - 1);
     }
 
     private static String summary(Input in) {
