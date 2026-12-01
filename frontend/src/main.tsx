@@ -25,7 +25,7 @@ import {
 import { ResetPasswordPanel, VerifyEmailBanner } from './AccountSecurity';
 import { ConsentGate } from './ConsentGate';
 import { ErrorBoundary } from './ErrorBoundary';
-import { disablePush, registerServiceWorker } from './pwa';
+import { UPDATE_READY, disablePush, registerServiceWorker } from './pwa';
 import { PrivacyLink } from './PrivacyPolicy';
 import { fetchConsents, isValid, type ConsentStatus } from './privacy';
 import './style.css';
@@ -130,6 +130,13 @@ function App() {
     logout();
   }, [session, logout]);
 
+  const [updateReady, setUpdateReady] = useState(false);
+  useEffect(() => {
+    const ready = () => setUpdateReady(true);
+    window.addEventListener(UPDATE_READY, ready);
+    return () => window.removeEventListener(UPDATE_READY, ready);
+  }, []);
+
   // Senza connessione l'interfaccia resta usabile; i dati si aggiornano al ritorno della rete.
   const [offline, setOffline] = useState(() => typeof navigator !== 'undefined' && navigator.onLine === false);
   useEffect(() => {
@@ -230,6 +237,14 @@ function App() {
           <span className="tag">EARLY ACCESS · v0.1</span>
         )}
       </header>
+      {updateReady && (
+        <div role="status" className="status update-banner">
+          È disponibile una nuova versione di FormaAI.{' '}
+          <button type="button" className="link-button inline" onClick={() => window.location.reload()}>
+            Aggiorna
+          </button>
+        </div>
+      )}
       {offline && (
         <div role="status" className="status offline-banner">
           Sei offline: puoi consultare l'app, le modifiche e i dati nuovi arriveranno quando torni online.

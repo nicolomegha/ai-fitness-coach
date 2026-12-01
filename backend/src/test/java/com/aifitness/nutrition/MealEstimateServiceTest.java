@@ -34,6 +34,24 @@ class MealEstimateServiceTest {
         Clock.fixed(Instant.parse("2026-11-27T10:00:00Z"), ZoneOffset.UTC), 2);
 
     @Test
+    void photoEstimateUsesTheImageAndTheNoteAndSharesTheQuota() {
+        when(model.replyJsonWithImage(eq(MealEstimateService.PHOTO_PROMPT), anyString(), eq("/9j/foto"))).thenReturn("""
+            {"items":[{"name":"Pizza margherita","grams":300,"kcal":800,"protein_g":30,"carbs_g":100,"fat_g":28,"fiber_g":5}]}
+            """);
+        var res = service.estimatePhoto(USER, "/9j/foto", "ne ho mangiata metà");
+        assertEquals("Pizza margherita", res.items().get(0).name());
+        org.mockito.Mockito.verify(model).replyJsonWithImage(eq(MealEstimateService.PHOTO_PROMPT),
+            org.mockito.ArgumentMatchers.contains("ne ho mangiata metà"), eq("/9j/foto"));
+
+        // Errore del modello: la quota non si consuma.
+        when(model.replyJsonWithImage(anyString(), anyString(), eq("/9j/rotta"))).thenThrow(new ChatModel.UnavailableException("x", null));
+        int before = res.remainingToday();
+        assertThrows(ChatModel.UnavailableException.class, () -> service.estimatePhoto(USER, "/9j/rotta", null));
+        when(model.replyJsonWithImage(anyString(), anyString(), eq("/9j/ok"))).thenReturn("{\"items\":[]}");
+        assertEquals(before - 1, service.estimatePhoto(USER, "/9j/ok", null).remainingToday());
+    }
+
+    @Test
     void returnsItemsAndRemainingQuota() {
         when(model.replyJson(anyString(), anyString())).thenReturn("""
             {"items":[{"name":"Pasta al pomodoro","grams":250,"kcal":330,"protein_g":11,"carbs_g":62,"fat_g":5,"fiber_g":4}]}

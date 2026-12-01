@@ -40,8 +40,8 @@ export function PrivacyPolicyText() {
           trattiamo solo con il tuo <strong>consenso esplicito</strong> (art. 9.2.a GDPR), obbligatorio per usare l'app.
         </li>
         <li>
-          <strong>Funzioni AI</strong> (chat, stima dei pasti da descrizione, piani e menu generati, modifiche al menu
-          chieste in chat): solo con un <strong>consenso separato e facoltativo</strong>. Senza, l'app funziona con piani e
+          <strong>Funzioni AI</strong> (chat, stima dei pasti da descrizione o da foto, piani e menu generati, modifiche al
+          menu chieste in chat): solo con un <strong>consenso separato e facoltativo</strong>. Senza, l'app funziona con piani e
           menu calcolati da regole e la chat resta spenta.
         </li>
         <li>Sicurezza del servizio (prevenzione di abusi): legittimo interesse.</li>
@@ -50,7 +50,7 @@ export function PrivacyPolicyText() {
       <h4>4. Funzioni AI e trasferimento fuori dall'UE</h4>
       <p>
         Le funzioni AI usano Groq, Inc. (Stati Uniti) come fornitore. Quando le usi inviamo a Groq solo quanto serve alla
-        singola richiesta: il tuo messaggio o la descrizione del pasto, un riepilogo dei dati del profilo e degli ultimi
+        singola richiesta: il tuo messaggio, la descrizione o la foto del pasto (che non viene salvata da FormaAI), un riepilogo dei dati del profilo e degli ultimi
         giorni, il menu del giorno. Non inviamo email né password. Il trasferimento avviene sulla base delle garanzie
         previste dal GDPR (artt. 44 e seguenti) [da verificare: Data Privacy Framework o clausole contrattuali tipo].
         Puoi revocare il consenso in ogni momento dal tuo profilo.
@@ -59,7 +59,7 @@ export function PrivacyPolicyText() {
       <h4>5. Ricerca dei prodotti confezionati</h4>
       <p>
         La ricerca per nome o codice a barre interroga Open Food Facts: inviamo solo il testo cercato o il codice, mai dati
-        personali.
+        personali. Il codice a barre viene letto sul tuo dispositivo: le immagini della fotocamera non lasciano il telefono.
       </p>
 
       <h4>6. Per quanto tempo</h4>

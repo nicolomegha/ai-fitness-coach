@@ -2,9 +2,17 @@ import { api } from './auth';
 
 // -------------------------------------------------------------------------------- service worker
 
+/** Evento globale: è attiva una nuova versione dell'app; la pagina aperta mostra ancora quella vecchia. */
+export const UPDATE_READY = 'formaai:update-ready';
+
 /** Registra il service worker (solo nella build di produzione: in sviluppo darebbe file vecchi in cache). */
 export function registerServiceWorker() {
   if (!import.meta.env.PROD || !('serviceWorker' in navigator)) return;
+  // Se la pagina era già gestita da un service worker, un cambio vuol dire nuova versione: si propone di ricaricare.
+  const hadController = navigator.serviceWorker.controller !== null;
+  navigator.serviceWorker.addEventListener('controllerchange', () => {
+    if (hadController) window.dispatchEvent(new Event(UPDATE_READY));
+  });
   window.addEventListener('load', () => {
     navigator.serviceWorker.register('/sw.js', { scope: '/' }).catch(() => {
       // Senza service worker l'app funziona lo stesso, solo senza offline e notifiche.

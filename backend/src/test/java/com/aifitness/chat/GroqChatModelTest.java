@@ -54,7 +54,7 @@ class GroqChatModelTest {
 
     private GroqChatModel model(String key) {
         return new GroqChatModel(RestClient.builder(), key, "openai/gpt-oss-120b",
-            "http://127.0.0.1:" + server.getAddress().getPort() + "/openai/v1");
+            "http://127.0.0.1:" + server.getAddress().getPort() + "/openai/v1", "qwen/qwen3.8-27b");
     }
 
     @Test
@@ -74,6 +74,22 @@ class GroqChatModelTest {
         assertEquals(GroqChatModel.MAX_COMPLETION_TOKENS, body.get("max_completion_tokens").asInt());
         assertEquals("system", body.get("messages").get(0).get("role").asText());
         assertEquals("Quante volte mi alleno?", body.get("messages").get(1).get("content").asText());
+    }
+
+    @Test
+    void photoRequestUsesTheVisionModelWithAJpegAndJsonMode() throws Exception {
+        responseBody = """
+            {"id":"x","choices":[{"index":0,"message":{"role":"assistant","content":"{\\"items\\":[]}"},"finish_reason":"stop"}]}
+            """;
+        String raw = model("gsk_test").replyJsonWithImage("Sistema", "Stima il pasto.", "/9j/AAAA");
+
+        assertEquals("{\"items\":[]}", raw);
+        JsonNode body = new ObjectMapper().readTree(lastBody.get());
+        assertEquals("qwen/qwen3.8-27b", body.get("model").asText());
+        assertEquals("json_object", body.get("response_format").get("type").asText());
+        JsonNode content = body.get("messages").get(1).get("content");
+        assertEquals("Stima il pasto.", content.get(0).get("text").asText());
+        assertEquals("data:image/jpeg;base64,/9j/AAAA", content.get(1).get("image_url").get("url").asText());
     }
 
     @Test

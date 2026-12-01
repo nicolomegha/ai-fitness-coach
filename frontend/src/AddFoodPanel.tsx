@@ -1,12 +1,15 @@
 import React, { useEffect, useId, useRef, useState } from 'react';
 import { AiConsentPrompt } from './AiConsentPrompt';
-import { ChevronLeft, Loader2, PenLine, Plus, Search, Sparkles, Trash2, X } from 'lucide-react';
+import { BarcodeScanner } from './BarcodeScanner';
+import { Camera, ChevronLeft, Loader2, PenLine, Plus, ScanBarcode, Search, Sparkles, Trash2, X } from 'lucide-react';
 import { statusOf, type Session } from './auth';
 import {
   MEALS,
   addEntry,
   apiErrorOf,
   estimateMeal,
+  estimateMealPhoto,
+  photoToJpegBase64,
   fetchProduct,
   fetchRecentFoods,
   fmt,
@@ -36,7 +39,7 @@ type Mode = 'search' | 'ai' | 'manual';
 
 const MODES: { value: Mode; label: string; icon: React.ReactNode }[] = [
   { value: 'search', label: 'Cerca', icon: <Search size={15} aria-hidden="true" /> },
-  { value: 'ai', label: 'Descrivi con AI', icon: <Sparkles size={15} aria-hidden="true" /> },
+  { value: 'ai', label: 'Foto o testo', icon: <Camera size={15} aria-hidden="true" /> },
   { value: 'manual', label: 'Manuale', icon: <PenLine size={15} aria-hidden="true" /> },
 ];
 
@@ -102,7 +105,25 @@ function SearchMode({ session, mealLabel, onSave, onUnauthorized }: ModeProps) {
   const [error, setError] = useState('');
   const [selected, setSelected] = useState<FoodItem | null>(null);
   const [loadingCode, setLoadingCode] = useState<string | null>(null);
+  const [scanning, setScanning] = useState(false);
   const inputId = useId();
+
+  /** Codice letto dallo scanner: si cercano i valori del prodotto su Open Food Facts. */
+  async function scanned(code: string) {
+    setScanning(false);
+    setError('');
+    setLoadingCode(code);
+    try {
+      const product = await fetchProduct(session.token, code);
+      if (product) setSelected(product);
+      else setError(`Prodotto ${code} non trovato su Open Food Facts (o senza valori nutrizionali). Cercalo per nome o usa Manuale.`);
+    } catch (err) {
+      if (statusOf(err) === 401) onUnauthorized();
+      else setError(nutritionErrorText(apiErrorOf(err)));
+    } finally {
+      setLoadingCode(null);
+    }
+  }
 
   useEffect(() => {
     fetchRecentFoods(session.token).then(setRecent).catch(err => {
@@ -163,6 +184,9 @@ function SearchMode({ session, mealLabel, onSave, onUnauthorized }: ModeProps) {
   if (selected) {
     return <PortionEditor item={selected} mealLabel={mealLabel} onBack={() => setSelected(null)} onSave={onSave} />;
   }
+  if (scanning) {
+    return <BarcodeScanner onDetected={code => void scanned(code)} onClose={() => setScanning(false)} />;
+  }
 
   const showingRecent = query.trim().length < 2;
   const groups: { title: string; items: FoodItem[]; note?: string }[] = showingRecent
@@ -191,6 +215,9 @@ function SearchMode({ session, mealLabel, onSave, onUnauthorized }: ModeProps) {
         />
         {searching && <Loader2 size={17} className="spin" aria-label="Ricerca in corso" />}
       </div>
+      <button type="button" className="link-button scan-button" onClick={() => setScanning(true)} disabled={loadingCode !== null}>
+        {loadingCode !== null && !query ? <Loader2 size={15} className="spin" /> : <ScanBarcode size={15} />} Scansiona codice a barre
+      </button>
 
       {error && (
         <div role="alert" className="status error">
@@ -346,19 +373,44 @@ function AiMode({ session, mealLabel, onSave, onUnauthorized }: ModeProps) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [needsAiConsent, setNeedsAiConsent] = useState(false);
+  const [photo, setPhoto] = useState<{ base64: string; preview: string } | null>(null);
+  const [preparing, setPreparing] = useState(false);
   const descId = useId();
+  const photoId = useId();
+
+  async function pickPhoto(e: React.ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    setError('');
+    setPreparing(true);
+    try {
+      const base64 = await photoToJpegBase64(file);
+      setPhoto({ base64, preview: `data:image/jpeg;base64,${base64}` });
+      setItems(null);
+    } catch {
+      setError('Non riesco ad aprire questa foto. Prova con un\'altra o scatta di nuovo.');
+    } finally {
+      setPreparing(false);
+    }
+  }
 
   async function estimate(e?: React.FormEvent) {
     e?.preventDefault();
-    if (description.trim().length < 3) return;
+    if (!photo && description.trim().length < 3) return;
     setBusy(true);
     setError('');
     setNeedsAiConsent(false);
     try {
-      const res = await estimateMeal(session.token, description.trim());
+      const res = photo
+        ? await estimateMealPhoto(session.token, photo.base64, description)
+        : await estimateMeal(session.token, description.trim());
       setItems(toEditable(res.items));
       setRemaining(res.remainingToday);
-      if (res.items.length === 0) setError('Non ho riconosciuto alimenti nella descrizione. Prova a riscriverla.');
+      if (res.items.length === 0) {
+        setError(photo ? 'Non riconosco cibo nella foto. Prova con una foto più vicina e luminosa, o descrivi il pasto.'
+          : 'Non ho riconosciuto alimenti nella descrizione. Prova a riscriverla.');
+      }
     } catch (err) {
       const apiError = apiErrorOf(err);
       if (statusOf(err) === 401) onUnauthorized();
@@ -403,19 +455,36 @@ function AiMode({ session, mealLabel, onSave, onUnauthorized }: ModeProps) {
   return (
     <div className="ai-mode">
       <form onSubmit={estimate}>
-        <label htmlFor={descId}>Cosa hai mangiato?</label>
+        <div className="photo-pick">
+          {photo ? (
+            <div className="photo-preview">
+              <img src={photo.preview} alt="Foto del pasto da stimare" />
+              <button type="button" className="icon-close" onClick={() => setPhoto(null)} aria-label="Togli la foto">
+                <X size={16} />
+              </button>
+            </div>
+          ) : (
+            <label htmlFor={photoId} className="secondary compact file-button">
+              {preparing ? <Loader2 size={16} className="spin" /> : <Camera size={16} />} Scatta o scegli una foto del piatto
+            </label>
+          )}
+          <input id={photoId} type="file" accept="image/*" className="sr-only" onChange={e => void pickPhoto(e)} />
+        </div>
+        <label htmlFor={descId}>{photo ? 'Note (facoltative)' : 'Oppure descrivi cosa hai mangiato'}</label>
         <textarea
           id={descId}
-          rows={3}
-          maxLength={500}
+          rows={photo ? 2 : 3}
+          maxLength={photo ? 300 : 500}
           value={description}
           onChange={e => setDescription(e.target.value)}
-          placeholder="Es. 80 g di pasta al pomodoro con parmigiano, insalata con un cucchiaio d'olio e una mela"
+          placeholder={photo ? "Es. porzione grande, con 2 cucchiai d'olio, ne ho lasciato metà"
+            : "Es. 80 g di pasta al pomodoro con parmigiano, insalata con un cucchiaio d'olio e una mela"}
         />
-        <button type="submit" className="secondary compact" disabled={busy || description.trim().length < 3}>
+        <button type="submit" className="secondary compact" disabled={busy || preparing || (!photo && description.trim().length < 3)}>
           {busy && !items ? <Loader2 size={16} className="spin" /> : <Sparkles size={16} />}{' '}
-          {busy && !items ? 'Stimo…' : items ? 'Stima di nuovo' : 'Stima con AI'}
+          {busy && !items ? 'Stimo…' : items ? 'Stima di nuovo' : photo ? 'Stima dalla foto' : 'Stima con AI'}
         </button>
+        {photo && <p className="coach-disclaimer">La foto viene inviata a Groq per la stima e non viene salvata.</p>}
       </form>
 
       {needsAiConsent && (

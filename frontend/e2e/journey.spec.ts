@@ -157,7 +157,8 @@ test('percorso completo: registrazione, onboarding, misurazioni, uscita', async 
 
 test('credenziali sbagliate mostrano un errore e non fanno entrare', async ({ page }) => {
   await page.goto('/');
-  await page.getByLabel('Indirizzo email').fill('nessuno@example.test');
+  // Email sempre diversa: il limite di 5 tentativi sbagliati per email è salvato nel database e durerebbe tra le esecuzioni.
+  await page.getByLabel('Indirizzo email').fill(newUser().email);
   await page.getByLabel('Password', { exact: true }).fill('password-sbagliata');
   await page.getByRole('button', { name: /^Accedi/ }).click();
 

@@ -115,6 +115,50 @@ export async function estimateMeal(
   return data;
 }
 
+/**
+ * Foto del pasto pronta per l'invio: JPEG (il modello non legge bene altri formati), lato lungo al massimo 1280 px,
+ * orientamento corretto. Restituisce il base64 senza prefisso.
+ */
+export async function photoToJpegBase64(file: Blob): Promise<string> {
+  const bitmap = await createImageBitmap(file, { imageOrientation: 'from-image' });
+  try {
+    for (const [maxSide, quality] of [[1280, 0.82], [1024, 0.7], [800, 0.6]] as const) {
+      const scale = Math.min(1, maxSide / Math.max(bitmap.width, bitmap.height));
+      const canvas = document.createElement('canvas');
+      canvas.width = Math.round(bitmap.width * scale);
+      canvas.height = Math.round(bitmap.height * scale);
+      canvas.getContext('2d')!.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+      const blob = await new Promise<Blob | null>(resolve => canvas.toBlob(resolve, 'image/jpeg', quality));
+      if (!blob) continue;
+      const b64 = await blobToBase64(blob);
+      if (b64.length <= 2_700_000) return b64;
+    }
+  } finally {
+    bitmap.close();
+  }
+  throw new Error('Foto troppo grande');
+}
+
+function blobToBase64(blob: Blob): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(String(reader.result).replace(/^data:[^,]*,/, ''));
+    reader.onerror = () => reject(reader.error);
+    reader.readAsDataURL(blob);
+  });
+}
+
+/** Stima dalla foto del piatto (la foto va a Groq e non viene salvata). */
+export async function estimateMealPhoto(
+  token: string,
+  imageBase64: string,
+  note: string,
+): Promise<{ items: EstimatedItem[]; remainingToday: number }> {
+  const { data } = await api.post('/nutrition/estimate/photo', { image: imageBase64, note: note.trim() || null },
+    { ...bearer(token), timeout: 90_000 });
+  return data;
+}
+
 export function apiErrorOf(err: unknown): ApiError {
   if (!axios.isAxiosError(err)) return {};
   const data = err.response?.data as { error?: string; retryAfterSeconds?: number } | undefined;
@@ -183,6 +227,8 @@ export function fmt1(value: number) {
 /** Testo d'errore per le richieste all'AI e a Open Food Facts. */
 export function nutritionErrorText({ status, code, retryAfterSeconds }: ApiError): string {
   switch (code) {
+    case 'INVALID_IMAGE':
+      return 'La foto non è valida: riprova scattandola di nuovo o scegline un\'altra.';
     case 'AI_NOT_CONFIGURED':
       return 'La stima con l\'AI non è attiva su questo server (manca la chiave Groq). Usa la ricerca o l\'inserimento manuale.';
     case 'ESTIMATE_DAILY_LIMIT':

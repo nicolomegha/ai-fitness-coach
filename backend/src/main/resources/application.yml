@@ -100,6 +100,8 @@ app:
   chat:
     groq-api-key: ${GROQ_API_KEY:}
     model: ${GROQ_MODEL:openai/gpt-oss-120b}
+    # Modello che legge le immagini, per la stima dei pasti da foto (deve accettare JPEG e modalità JSON)
+    vision-model: ${GROQ_VISION_MODEL:qwen/qwen3.8-27b}
     base-url: ${GROQ_BASE_URL:https://api.groq.com/openai/v1}
     # La quota gratuita di Groq è condivisa da tutti gli utenti: limite di messaggi per utente al giorno
     daily-limit-per-user: ${CHAT_DAILY_LIMIT_PER_USER:30}

@@ -33,13 +33,17 @@ public class GroqChatModel implements ChatModel {
     private final RestClient http;
     private final String apiKey;
     private final String model;
+    /** Modello che legge le immagini (foto dei pasti). */
+    private final String visionModel;
 
     public GroqChatModel(
             RestClient.Builder builder,
             @Value("${app.chat.groq-api-key:}") String apiKey,
             @Value("${app.chat.model:openai/gpt-oss-120b}") String model,
-            @Value("${app.chat.base-url:https://api.groq.com/openai/v1}") String baseUrl
+            @Value("${app.chat.base-url:https://api.groq.com/openai/v1}") String baseUrl,
+            @Value("${app.chat.vision-model:qwen/qwen3.8-27b}") String visionModel
     ) {
+        this.visionModel = visionModel;
         JdkClientHttpRequestFactory factory = new JdkClientHttpRequestFactory(
             HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(10)).build());
         factory.setReadTimeout(Duration.ofSeconds(45));
@@ -80,6 +84,21 @@ public class GroqChatModel implements ChatModel {
             "reasoning_effort", "low",
             "include_reasoning", false,
             // Modalità JSON: il modello risponde con un oggetto JSON valido.
+            "response_format", Map.of("type", "json_object"))));
+    }
+
+    @Override
+    public String replyJsonWithImage(String system, String text, String jpegBase64) {
+        // Solo JPEG: con il PNG il modello vede un'immagine vuota (verificato), l'app converte sempre le foto.
+        List<Map<String, Object>> content = List.of(
+            Map.of("type", "text", "text", text),
+            Map.of("type", "image_url", "image_url", Map.of("url", "data:image/jpeg;base64," + jpegBase64)));
+        return complete(new HashMap<>(Map.of(
+            "model", visionModel,
+            "messages", List.of(
+                Map.of("role", "system", "content", system),
+                Map.of("role", "user", "content", content)),
+            "max_completion_tokens", MAX_JSON_COMPLETION_TOKENS,
             "response_format", Map.of("type", "json_object"))));
     }
 

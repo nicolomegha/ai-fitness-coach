@@ -464,3 +464,24 @@ footer .link-button.inline{color:inherit}
 .weekday-picks button[aria-pressed=true]{border-color:#b4f277;background:#1f3324;color:#e9f1ec}
 .offline-banner{margin:16px 0 0;background:#2a2410;border-color:#5b5a2a;color:#f0e7a4}
 @media(max-width:620px){.reminder-when{margin-left:0}}
+/* Foto del pasto e codice a barre */
+.scan-button{margin:8px 0 2px;color:#b4f277}
+.file-button{width:auto;display:inline-flex;cursor:pointer;margin-top:0}
+.photo-pick{margin-bottom:6px}
+.photo-preview{position:relative;display:inline-block}
+.photo-preview img{display:block;max-width:100%;max-height:220px;border-radius:12px;border:1px solid #304338}
+.photo-preview .icon-close{position:absolute;top:6px;right:6px;background:#09110ecc;border-radius:99px}
+.scanner{display:grid;gap:10px}
+.scanner-head{display:flex;align-items:center;justify-content:space-between}
+.scanner-head h4{margin:0}
+.scanner-head .icon-button{position:static;transform:none}
+.scanner-view{position:relative;border-radius:14px;overflow:hidden;background:#000;aspect-ratio:4/3;max-height:340px}
+.scanner-view video{width:100%;height:100%;object-fit:cover;display:block}
+.scanner-frame{position:absolute;left:12%;right:12%;top:32%;bottom:32%;border:2px solid #b4f277;border-radius:10px;box-shadow:0 0 0 999px #0007}
+.scanner-hint{position:absolute;left:0;right:0;bottom:8px;margin:0;text-align:center;font-size:12.5px;color:#e9f1ec;text-shadow:0 1px 3px #000}
+.scanner-fallback{display:grid;gap:8px;justify-items:start}
+.scanner-manual label{margin:4px 0 6px}
+.scanner-manual .row-actions{margin-top:0;flex-wrap:nowrap}
+.scanner-manual input{padding:10px 12px}
+.scanner-manual .secondary.compact{width:auto;margin:0}
+.update-banner{margin:16px 0 0}

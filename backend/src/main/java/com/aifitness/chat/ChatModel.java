@@ -24,6 +24,14 @@ public interface ChatModel {
         return replyJson(system, user);
     }
 
+    /**
+     * Richiesta con un'immagine JPEG (base64, senza prefisso) e risposta JSON, con il modello che legge le immagini.
+     * Predefinito: non disponibile (es. nei test).
+     */
+    default String replyJsonWithImage(String system, String text, String jpegBase64) {
+        throw new NotConfiguredException();
+    }
+
     /** Manca la chiave API: la chat non è attiva su questo server. */
     class NotConfiguredException extends RuntimeException {
         public NotConfiguredException() {
