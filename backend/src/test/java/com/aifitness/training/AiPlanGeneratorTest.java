@@ -67,10 +67,54 @@ class AiPlanGeneratorTest {
 
     @Test
     void invalidJsonOrEmptySessionsAreRejected() {
-        assertThrows(ChatModel.UnavailableException.class, () -> generator.parse("non json", 1));
+        var one = new AiPlanGenerator.Input(1, "MAINTENANCE", "BEGINNER", 40, "FEMALE", List.of());
+        assertThrows(ChatModel.UnavailableException.class, () -> generator.parse("non json", one));
         assertThrows(ChatModel.UnavailableException.class, () -> generator.parse("""
             {"sessions":[{"name":"A","exercises":[{"key":"boh"}]}]}
-            """, 1));
+            """, one));
+    }
+
+    private static AiPlanGenerator.Input mixed(java.util.Set<String> equipment) {
+        return new AiPlanGenerator.Input("MAINTENANCE", "INTERMEDIATE", 35, "FEMALE", List.of(),
+            List.of(new TrainingPreferencesService.Activity("RUNNING", 1), new TrainingPreferencesService.Activity("OTHER", 1)),
+            "boxe", equipment, 45);
+    }
+
+    @Test
+    void combinedTypesAreCheckedAndOtherSessionsMayDescribeTheActivity() {
+        String raw = """
+            {"title":"Corsa e boxe","sessions":[
+              {"type":"RUNNING","name":"Corsa facile","exercises":[
+                {"key":"warm-up","sets":1,"reps":"5 min"},{"key":"running","sets":1,"reps":"30 min","notes":"ritmo facile"},
+                {"key":"bench-press","sets":3,"reps":"8"}]},
+              {"type":"OTHER","name":"Boxe","exercises":[
+                {"key":"","name":"Sacco: 6 riprese da 2 minuti","sets":6,"reps":"2 min","rest_sec":60},
+                {"key":"cool-down","sets":1,"reps":"5 min"}]}
+            ]}""";
+        PlanContent plan = generator.parse(raw, mixed(java.util.Set.of()));
+        assertEquals(List.of("RUNNING", "OTHER"), plan.sessions().stream().map(PlanContent.Session::type).toList());
+        assertEquals(45, plan.sessions().get(0).minutes());
+        // La panca richiede la palestra: scartata. La voce libera è ammessa solo nella sessione OTHER.
+        assertEquals(List.of("warm-up", "running"),
+            plan.sessions().get(0).exercises().stream().map(PlanContent.PlanExercise::exerciseKey).toList());
+        assertNull(plan.sessions().get(1).exercises().get(0).exerciseKey());
+        assertEquals("Sacco: 6 riprese da 2 minuti", plan.sessions().get(1).exercises().get(0).name());
+
+        // Sessioni per tipo diverse da quelle richieste: risposta rifiutata (si usa il piano a regole).
+        String wrong = raw.replace("\"type\":\"OTHER\"", "\"type\":\"RUNNING\"");
+        assertThrows(ChatModel.UnavailableException.class, () -> generator.parse(wrong, mixed(java.util.Set.of())));
+    }
+
+    @Test
+    void promptListsTheChoicesAndOnlyPossibleExercises() {
+        String prompt = generator.prompt(mixed(java.util.Set.of("DUMBBELLS")));
+        assertTrue(prompt.contains("RUNNING (Corsa): 1"));
+        assertTrue(prompt.contains("OTHER (Altro: boxe): 1"));
+        assertTrue(prompt.contains("Durata di ogni sessione: 45 minuti"));
+        assertTrue(prompt.contains("Attrezzatura disponibile: manubri"));
+        assertTrue(prompt.contains("\ngoblet-squat |"));
+        assertFalse(prompt.contains("\nbench-press |"), "serve la palestra");
+        assertFalse(prompt.contains("\nswimming |"), "serve la piscina");
     }
 
     @Test

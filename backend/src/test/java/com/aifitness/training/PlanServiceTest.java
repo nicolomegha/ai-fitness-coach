@@ -96,14 +96,21 @@ class PlanServiceTest {
     }
 
     @Test
-    void aiFailuresDoNotConsumeQuotaAndAreNotSaved() {
+    void aiFailuresFallBackToRulesWithoutConsumingQuota() {
         when(profiles.findByUser_Id(USER)).thenReturn(Optional.of(profile(2)));
         when(ai.generate(any())).thenThrow(new ChatModel.UnavailableException("down", null));
 
-        for (int i = 0; i < 3; i++) {
-            assertThrows(ChatModel.UnavailableException.class, () -> service.generate(USER));
-        }
-        verify(plans, never()).save(any());
+        for (int i = 0; i < 3; i++) service.generate(USER);
+        ArgumentCaptor<TrainingPlan> saved = ArgumentCaptor.forClass(TrainingPlan.class);
+        verify(plans, org.mockito.Mockito.times(3)).save(saved.capture());
+        assertEquals("RULES", saved.getValue().getSource());
+
+        // La quota non è stata consumata: alla risposta valida l'AI torna disponibile.
+        org.mockito.Mockito.reset(ai);
+        when(ai.generate(any())).thenReturn(rules.generate(new RulePlanGenerator.Input(2, "MUSCLE_GAIN", "BEGINNER")));
+        service.generate(USER);
+        verify(plans, org.mockito.Mockito.times(4)).save(saved.capture());
+        assertEquals("AI", saved.getValue().getSource());
     }
 
     @Test
@@ -113,7 +120,11 @@ class PlanServiceTest {
 
         service.generate(USER);
         service.generate(USER);
-        assertThrows(DailyQuota.LimitReachedException.class, () -> service.generate(USER));
+        service.generate(USER); // oltre il limite: piano a regole, senza chiamare l'AI
+        verify(ai, org.mockito.Mockito.times(2)).generate(any());
+        ArgumentCaptor<TrainingPlan> saved = ArgumentCaptor.forClass(TrainingPlan.class);
+        verify(plans, org.mockito.Mockito.times(3)).save(saved.capture());
+        assertEquals("RULES", saved.getValue().getSource());
     }
 
     @Test

@@ -414,3 +414,33 @@ footer .link-button.inline{color:inherit}
 .change-password .secondary.compact{width:auto;display:inline-flex}
 @media(max-width:620px){.verify-banner{flex-wrap:wrap}}
 .error-icon{color:#ffb4a4}
+/* Scelte di allenamento */
+.prefs-summary{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin:6px 0 12px}
+.prefs-summary ul{list-style:none;margin:0;padding:0;display:flex;flex-wrap:wrap;gap:6px}
+.prefs-chip{font-size:12.5px;padding:5px 10px;border-radius:99px;background:#1c2d22;border:1px solid #304338;color:#d9e7dc}
+.prefs-chip strong{color:#b4f277}
+.muted-chip{color:#9cb0a1;background:#0f1a14}
+.prefs-form{display:grid;gap:6px;margin:6px 0 10px}
+.prefs-form fieldset{margin:10px 0 0}
+.prefs-form legend{font-size:14px;font-weight:700}
+.activity-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:8px;margin-top:8px}
+.activity-card{border:1px solid #34483b;border-radius:12px;background:#0b1610;padding:10px 12px;display:grid;gap:8px;transition:border-color .15s,background .15s}
+.activity-card.on{border-color:#b4f277;background:#15241a}
+.activity-pick{display:grid;grid-template-columns:auto minmax(0,1fr);gap:9px;margin:0;font-weight:500;cursor:pointer;align-items:start}
+.activity-pick input{width:18px;height:18px;margin:2px 0 0;padding:0;accent-color:#b4f277}
+.activity-pick strong{display:block;font-size:13.5px}
+.activity-pick small{display:block;font-size:11.5px;color:#8ba192;line-height:1.4;margin-top:2px}
+.day-stepper{display:flex;align-items:center;justify-content:space-between;gap:6px;font-size:13px;font-weight:600}
+.day-stepper button{width:30px;height:30px;border-radius:8px;border:1px solid #34483b;background:#111d16;color:#e9f1ec;display:flex;align-items:center;justify-content:center}
+.day-stepper button:disabled{opacity:.4;cursor:default}
+.day-stepper button:not(:disabled):hover{border-color:#b4f277;color:#b4f277}
+.prefs-total{margin:10px 0 0;font-size:13px;color:#c7d6ca}
+.prefs-total.over{color:#ffc9bd}
+.equipment-list{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}
+.equipment-list .choice span{padding:8px 12px;min-height:38px}
+.duration-choices{grid-template-columns:repeat(5,1fr)}
+.prefs-save{width:auto;display:inline-flex;margin:0;background:#b4f277;color:#0c1b0f;border-color:#b4f277}
+.prefs-save:hover{color:#0c1b0f;background:#c6f78f}
+.prefs-save:disabled{opacity:.5;cursor:default}
+.session-type{display:inline-block;margin-left:8px;font-size:11px;padding:2px 8px;border-radius:99px;background:#1c2d22;color:#b4f277;font-weight:600}
+@media(max-width:620px){.duration-choices{grid-template-columns:repeat(3,1fr)}}

@@ -63,7 +63,67 @@ export type ProgressPoint = {
 export type Progress = { id: string; exerciseName: string; type: ExerciseType; points: ProgressPoint[] };
 
 export type PlanExercise = { exerciseKey: string | null; name: string; sets: number; reps: string; restSec: number; notes: string | null };
-export type PlanSession = { day: number; name: string; focus: string; exercises: PlanExercise[] };
+/** type e minutes mancano nei piani creati prima delle preferenze di allenamento. */
+export type PlanSession = {
+  day: number;
+  name: string;
+  focus: string;
+  exercises: PlanExercise[];
+  type?: ActivityType | null;
+  minutes?: number | null;
+};
+
+export type ActivityType =
+  | 'GYM' | 'BODYWEIGHT' | 'HIIT' | 'RUNNING' | 'CYCLING' | 'SWIMMING'
+  | 'WALKING' | 'YOGA' | 'PILATES' | 'MOBILITY' | 'OTHER';
+export type Equipment = 'GYM' | 'DUMBBELLS' | 'KETTLEBELL' | 'BANDS' | 'BAR' | 'BIKE' | 'POOL';
+
+/** Tipi di allenamento tra cui scegliere; requires: serve almeno una di queste attrezzature. */
+export const ACTIVITIES: { type: ActivityType; label: string; hint: string; requires?: Equipment[] }[] = [
+  { type: 'GYM', label: 'Palestra con pesi', hint: 'Bilanciere, macchine, manubri', requires: ['GYM'] },
+  { type: 'BODYWEIGHT', label: 'Corpo libero', hint: 'Piegamenti, squat, trazioni: a casa o al parco' },
+  { type: 'HIIT', label: 'Circuiti e HIIT', hint: 'Esercizi a tempo ad alta intensità' },
+  { type: 'RUNNING', label: 'Corsa', hint: 'Fondo, ripetute, lunghi' },
+  { type: 'CYCLING', label: 'Ciclismo', hint: 'Bici su strada o cyclette', requires: ['BIKE', 'GYM'] },
+  { type: 'SWIMMING', label: 'Nuoto', hint: 'Tecnica e resistenza in vasca', requires: ['POOL'] },
+  { type: 'WALKING', label: 'Camminata e trekking', hint: 'Basso impatto, all\x27aperto' },
+  { type: 'YOGA', label: 'Yoga', hint: 'Flussi, posizioni, respirazione' },
+  { type: 'PILATES', label: 'Pilates', hint: 'Core, postura, controllo' },
+  { type: 'MOBILITY', label: 'Mobilità e stretching', hint: 'Articolazioni e flessibilità' },
+  { type: 'OTHER', label: 'Altro', hint: 'Boxe, tennis, arrampicata, danza…' },
+];
+
+export const EQUIPMENT: { value: Equipment; label: string }[] = [
+  { value: 'GYM', label: 'Palestra attrezzata' },
+  { value: 'DUMBBELLS', label: 'Manubri' },
+  { value: 'KETTLEBELL', label: 'Kettlebell' },
+  { value: 'BANDS', label: 'Elastici' },
+  { value: 'BAR', label: 'Sbarra per trazioni' },
+  { value: 'BIKE', label: 'Bici o cyclette' },
+  { value: 'POOL', label: 'Piscina' },
+];
+
+export const SESSION_MINUTES = [20, 30, 45, 60, 90] as const;
+
+export type TrainingPreferences = {
+  activities: { type: ActivityType; days: number }[];
+  otherActivity: string | null;
+  equipment: Equipment[];
+  sessionMinutes: number;
+  /** false: valori predefiniti, l'utente non ha ancora scelto */
+  saved: boolean;
+};
+
+export function activityLabel(type: ActivityType | null | undefined, other?: string | null): string {
+  if (type === 'OTHER' && other) return other;
+  return ACTIVITIES.find(a => a.type === type)?.label ?? 'Allenamento';
+}
+
+/** Il tipo si può fare con l'attrezzatura scelta? */
+export function possibleWith(type: ActivityType, equipment: Equipment[]): boolean {
+  const req = ACTIVITIES.find(a => a.type === type)?.requires;
+  return !req || req.some(r => equipment.includes(r));
+}
 export type Plan = {
   id: string;
   createdAt: string;
@@ -130,6 +190,16 @@ export async function generatePlan(token: string): Promise<PlanState> {
   return data;
 }
 
+export async function fetchPreferences(token: string): Promise<TrainingPreferences> {
+  const { data } = await api.get<TrainingPreferences>('/training/preferences', bearer(token));
+  return data;
+}
+
+export async function savePreferences(token: string, prefs: Omit<TrainingPreferences, 'saved'>): Promise<TrainingPreferences> {
+  const { data } = await api.put<TrainingPreferences>('/training/preferences', prefs, bearer(token));
+  return data;
+}
+
 export function errorCodeOf(err: unknown): { status?: number; code?: string; retryAfterSeconds?: number } {
   if (!axios.isAxiosError(err)) return {};
   const data = err.response?.data as { error?: string; retryAfterSeconds?: number } | undefined;
@@ -139,6 +209,8 @@ export function errorCodeOf(err: unknown): { status?: number; code?: string; ret
 export function trainingErrorText(err: unknown): string {
   const { status, code, retryAfterSeconds } = errorCodeOf(err);
   switch (code) {
+    case 'INVALID_PREFERENCES':
+      return 'Controlla le scelte: ogni tipo ha da 1 a 7 giorni, in tutto al massimo 7, e serve l\x27attrezzatura adatta (es. piscina per il nuoto).';
     case 'PROFILE_REQUIRED':
       return 'Compila prima il profilo: il piano si basa su obiettivo, esperienza e giorni di allenamento.';
     case 'NO_TRAINING_DAYS':

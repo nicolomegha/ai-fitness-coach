@@ -228,6 +228,51 @@ test('privacy: revoca e nuovo consenso, download dei dati, eliminazione dell\'ac
   await expect(page.getByRole('alert')).toHaveText('Email o password non corretti.');
 });
 
+test('allenamenti: sceglie tipi combinati, attrezzatura e durata e riceve il piano', async ({ page }) => {
+  const { email, password } = newUser();
+  await page.goto('/');
+  await register(page, email, password);
+  await login(page, password);
+
+  await page.getByRole('button', { name: /Compila il profilo/ }).click();
+  const onboarding = page.locator('form.profile-form');
+  await onboarding.getByLabel('Altezza (cm)').fill('175');
+  await onboarding.getByLabel('Peso (kg)').fill('70');
+  await onboarding.getByLabel('Data di nascita').fill('1992-04-04');
+  await onboarding.getByText('Uomo', { exact: true }).click();
+  await onboarding.getByText('Moderata', { exact: true }).click();
+  await onboarding.getByText('Mantenermi', { exact: true }).click();
+  await onboarding.getByText('Principiante', { exact: true }).click();
+  await onboarding.locator('.choices.days').getByText('3', { exact: true }).click();
+  await onboarding.getByRole('button', { name: /Salva profilo/ }).click();
+  await expect(page.getByRole('heading', { name: 'I tuoi dati' })).toBeVisible();
+
+  await page.getByRole('navigation', { name: 'Sezioni' }).getByRole('button', { name: 'Allenamenti' }).click();
+  // Senza consenso alle funzioni AI il piano è a regole: nessuna chiamata a Groq.
+  const prefs = page.getByRole('form', { name: 'Scelte di allenamento' });
+  await prefs.getByRole('checkbox', { name: /Palestra con pesi/ }).uncheck();
+  await prefs.getByRole('checkbox', { name: /Corpo libero/ }).check();
+  await prefs.getByRole('checkbox', { name: /Yoga/ }).check();
+  await prefs.getByRole('button', { name: 'Un giorno in meno di Yoga' }).click();
+  await prefs.getByRole('checkbox', { name: 'Palestra attrezzata' }).uncheck();
+  await prefs.getByRole('checkbox', { name: 'Elastici' }).check();
+  await prefs.getByRole('radio', { name: '30 min' }).check();
+  await expect(prefs.getByText(/Totale:/)).toHaveText('Totale: 3 giorni a settimana');
+  await expectNoHorizontalOverflow(page);
+  await prefs.getByRole('button', { name: 'Salva e crea il piano' }).click();
+
+  const plan = page.getByRole('region', { name: 'Il tuo piano' });
+  await expect(plan.getByText('In forma con corpo libero e yoga')).toBeVisible();
+  await expect(plan.getByText('Corpo libero · 30 min')).toHaveCount(2);
+  await expect(plan.getByText('Yoga · 30 min')).toHaveCount(1);
+  await expect(page.getByRole('group', { name: 'Le tue scelte di allenamento' })).toContainText('Corpo libero ×2');
+  // Con gli elastici, niente sbarra: il rematore si fa con l'elastico.
+  await plan.getByText(/1\. Corpo libero A/).click();
+  await expect(plan).toContainText('Rematore con elastico');
+  // I giorni del profilo seguono le scelte.
+  await expect(page.getByRole('region', { name: 'Questa settimana' })).toContainText('/ 3');
+});
+
 test('diario alimentare: aggiunge un alimento di base, confronta con gli obiettivi ed elimina', async ({ page }) => {
   const { email, password } = newUser();
   await page.goto('/');

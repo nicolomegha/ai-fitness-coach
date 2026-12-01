@@ -8,12 +8,15 @@ import {
   deleteWorkout,
   fetchExercises,
   fetchPlan,
+  fetchPreferences,
   fetchProgress,
   fetchSummary,
   fetchUsedExercises,
   fetchWorkouts,
   generatePlan,
+  savePreferences,
   type PlanState,
+  type TrainingPreferences,
 } from './training';
 
 vi.mock('./training', async importOriginal => ({
@@ -27,7 +30,13 @@ vi.mock('./training', async importOriginal => ({
   fetchUsedExercises: vi.fn(),
   fetchWorkouts: vi.fn(),
   generatePlan: vi.fn(),
+  fetchPreferences: vi.fn(),
+  savePreferences: vi.fn(),
 }));
+
+const gymPrefs: TrainingPreferences = {
+  activities: [{ type: 'GYM', days: 3 }], otherActivity: null, equipment: ['GYM'], sessionMinutes: 60, saved: true,
+};
 
 const session = { id: 'u1', email: 'a@example.test', token: 't', expiresAt: Date.now() + 3600_000 };
 
@@ -86,6 +95,7 @@ describe('TrainingPage', () => {
     });
     vi.mocked(createWorkout).mockResolvedValue(workout);
     vi.mocked(deleteWorkout).mockResolvedValue();
+    vi.mocked(fetchPreferences).mockResolvedValue(gymPrefs);
   });
 
   it('mostra settimana, sessioni del piano, storico e progressi', async () => {
@@ -127,6 +137,58 @@ describe('TrainingPage', () => {
 
     await user.click(screen.getByRole('button', { name: /Crea il mio piano/ }));
     expect(await screen.findByText('Piano per mantenerti in forma')).toBeInTheDocument();
+  });
+
+  it('la prima volta chiede che allenamento fare, anche combinato, e crea il piano su quelle scelte', async () => {
+    vi.mocked(fetchPlan).mockResolvedValue({ ...planState, plan: null, completedPlanDays: [] });
+    vi.mocked(fetchPreferences).mockResolvedValue({ ...gymPrefs, saved: false });
+    vi.mocked(savePreferences).mockImplementation(async (_t, p) => ({ ...p, saved: true }));
+    vi.mocked(generatePlan).mockResolvedValue(planState);
+    render(<TrainingPage session={session} onUnauthorized={vi.fn()} />);
+    const user = userEvent.setup();
+
+    const form = await screen.findByRole('form', { name: 'Scelte di allenamento' });
+    // Si parte dai valori predefiniti (palestra 3 giorni): tolgo la palestra, scelgo corsa e boxe.
+    await user.click(within(form).getByRole('checkbox', { name: /Palestra con pesi/ }));
+    await user.click(within(form).getByRole('checkbox', { name: /Corsa/ }));
+    await user.click(within(form).getByRole('button', { name: 'Un giorno in più di Corsa' }));
+    expect(within(form).getByRole('group', { name: 'Giorni di Corsa' })).toHaveTextContent('3 giorni');
+    await user.click(within(form).getByRole('checkbox', { name: /Altro/ }));
+    expect(within(form).getByRole('button', { name: 'Salva e crea il piano' })).toBeDisabled(); // manca l'attività
+    await user.type(within(form).getByLabelText('Quale attività?'), 'boxe');
+    expect(within(form).getByText(/Totale:/)).toHaveTextContent('Totale: 5 giorni a settimana');
+
+    // Il nuoto senza piscina non si può salvare.
+    await user.click(within(form).getByRole('checkbox', { name: /Nuoto/ }));
+    expect(within(form).getByRole('alert')).toHaveTextContent('Nuoto richiede piscina');
+    expect(within(form).getByRole('button', { name: 'Salva e crea il piano' })).toBeDisabled();
+    await user.click(within(form).getByRole('checkbox', { name: /Nuoto/ }));
+
+    await user.click(within(form).getByRole('checkbox', { name: 'Palestra attrezzata' })); // tolta: a casa
+    await user.click(within(form).getByRole('checkbox', { name: 'Manubri' }));
+    await user.click(within(form).getByRole('radio', { name: '45 min' }));
+    await user.click(within(form).getByRole('button', { name: 'Salva e crea il piano' }));
+
+    expect(savePreferences).toHaveBeenCalledWith('t', {
+      activities: [{ type: 'RUNNING', days: 3 }, { type: 'OTHER', days: 2 }],
+      otherActivity: 'boxe',
+      equipment: ['DUMBBELLS'],
+      sessionMinutes: 45,
+    });
+    expect(generatePlan).toHaveBeenCalled();
+    expect(await screen.findByText('Piano per mantenerti in forma')).toBeInTheDocument();
+    const summary = screen.getByRole('group', { name: 'Le tue scelte di allenamento' });
+    expect(summary).toHaveTextContent('Corsa ×3');
+    expect(summary).toHaveTextContent('boxe ×2');
+    expect(summary).toHaveTextContent('45 min');
+  });
+
+  it('le sessioni mostrano tipo e durata', async () => {
+    const mixed = structuredClone(planState);
+    mixed.plan!.content.sessions[1] = { ...mixed.plan!.content.sessions[1], name: 'Corsa facile', type: 'RUNNING', minutes: 45 };
+    vi.mocked(fetchPlan).mockResolvedValue(mixed);
+    render(<TrainingPage session={session} onUnauthorized={vi.fn()} />);
+    expect(await screen.findByText('Corsa · 45 min')).toBeInTheDocument();
   });
 
   it('elimina un allenamento in due passaggi', async () => {

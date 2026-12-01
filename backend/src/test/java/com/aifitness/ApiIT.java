@@ -96,13 +96,13 @@ class ApiIT {
     void migrationsProduceExpectedSchema() {
         List<String> versions = jdbc.queryForList(
             "select version from flyway_schema_history where success order by installed_rank", String.class);
-        assertEquals(List.of("1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12"), versions);
+        assertEquals(List.of("1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12", "13"), versions);
 
         List<String> tables = jdbc.queryForList(
             "select table_name from information_schema.tables where table_schema = 'public' "
                 + "and table_name <> 'flyway_schema_history' order by table_name", String.class);
         assertEquals(List.of("auth_attempts", "body_measurements", "coach_advice", "consents", "daily_usage", "fitness_profiles", "food_entries", "meal_plans",
-            "one_time_tokens", "refresh_tokens", "training_plans", "users", "workout_sets", "workouts"), tables);
+            "one_time_tokens", "refresh_tokens", "training_plans", "training_preferences", "users", "workout_sets", "workouts"), tables);
     }
 
     // ---------------------------------------------------------------- auth
@@ -847,6 +847,52 @@ class ApiIT {
         // Sulla porta pubblica dell'API le metriche non ci sono.
         int publicStatus = call(HttpMethod.GET, "/actuator/prometheus", null, null).getStatusCode().value();
         assertTrue(publicStatus == 404 || publicStatus == 403, "stato " + publicStatus);
+    }
+
+    @Test
+    void trainingPreferencesShapeThePlan() throws Exception {
+        String token = newUserToken();
+        putProfile(token, "70.00", "1990-03-03");
+
+        // Senza preferenze salvate: palestra con i giorni del profilo (come prima).
+        JsonNode defaults = body(call(HttpMethod.GET, "/api/v1/training/preferences", null, token));
+        assertEquals(false, defaults.get("saved").asBoolean());
+        assertEquals("GYM", defaults.get("activities").get(0).get("type").asText());
+        assertEquals(3, defaults.get("activities").get(0).get("days").asInt());
+
+        // Scelte non valide: codice leggibile.
+        ResponseEntity<String> noPool = call(HttpMethod.PUT, "/api/v1/training/preferences", Map.of(
+            "activities", List.of(Map.of("type", "SWIMMING", "days", 2)), "equipment", List.of(), "sessionMinutes", 45), token);
+        assertEquals(400, noPool.getStatusCode().value());
+        assertEquals("MISSING_EQUIPMENT_SWIMMING", body(noPool).get("reason").asText());
+
+        // Corsa 2 giorni + corpo libero 2 + boxe 1, a casa con manubri, 45 minuti.
+        ResponseEntity<String> saved = call(HttpMethod.PUT, "/api/v1/training/preferences", Map.of(
+            "activities", List.of(Map.of("type", "RUNNING", "days", 2), Map.of("type", "BODYWEIGHT", "days", 2),
+                Map.of("type", "OTHER", "days", 1)),
+            "otherActivity", "boxe", "equipment", List.of("DUMBBELLS"), "sessionMinutes", 45), token);
+        assertEquals(200, saved.getStatusCode().value());
+        assertEquals(true, body(call(HttpMethod.GET, "/api/v1/training/preferences", null, token)).get("saved").asBoolean());
+        // I giorni del profilo seguono la somma scelta.
+        assertEquals(5, body(call(HttpMethod.GET, "/api/v1/fitness/profile", null, token)).get("trainingDaysPerWeek").asInt());
+
+        // Senza chiave Groq il piano è a regole e rispetta le scelte.
+        JsonNode plan = body(call(HttpMethod.POST, "/api/v1/training/plan", null, token)).get("plan");
+        assertEquals("RULES", plan.get("source").asText());
+        JsonNode sessions = plan.get("content").get("sessions");
+        assertEquals(5, sessions.size());
+        Map<String, Integer> perType = new java.util.HashMap<>();
+        for (JsonNode s : sessions) {
+            perType.merge(s.get("type").asText(), 1, Integer::sum);
+            assertEquals(45, s.get("minutes").asInt());
+            for (JsonNode e : s.get("exercises")) {
+                assertTrue(!List.of("bench-press", "lat-pulldown", "leg-press").contains(e.path("exerciseKey").asText()), "serve la palestra");
+            }
+        }
+        assertEquals(Map.of("RUNNING", 2, "BODYWEIGHT", 2, "OTHER", 1), perType);
+        for (int i = 1; i < sessions.size(); i++) {
+            assertTrue(!sessions.get(i).get("type").asText().equals(sessions.get(i - 1).get("type").asText()), "tipi alternati");
+        }
     }
 
     /** Token dall'ultima email con quel tipo di link inviata a {@code email}. */

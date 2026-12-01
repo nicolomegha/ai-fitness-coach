@@ -48,7 +48,11 @@ public class TrainingController {
     private final PlanService plans;
     private final ExerciseCatalog catalog;
 
-    public TrainingController(TrainingService service, PlanService plans, ExerciseCatalog catalog) {
+    private final TrainingPreferencesService preferences;
+
+    public TrainingController(TrainingService service, PlanService plans, ExerciseCatalog catalog,
+                              TrainingPreferencesService preferences) {
+        this.preferences = preferences;
         this.service = service;
         this.plans = plans;
         this.catalog = catalog;
@@ -113,7 +117,24 @@ public class TrainingController {
         return ResponseEntity.status(HttpStatus.CREATED).body(plans.generate(userId(jwt)));
     }
 
+    /** Tipi di allenamento scelti, attrezzatura e durata; predefiniti (palestra) se non ancora salvati. */
+    @GetMapping("/preferences")
+    public TrainingPreferencesService.Preferences preferences(@AuthenticationPrincipal Jwt jwt) {
+        return preferences.get(userId(jwt));
+    }
+
+    @org.springframework.web.bind.annotation.PutMapping("/preferences")
+    public TrainingPreferencesService.Preferences savePreferences(@AuthenticationPrincipal Jwt jwt,
+                                                                  @RequestBody TrainingPreferencesService.Preferences request) {
+        return preferences.save(userId(jwt), request);
+    }
+
     // Errori con un codice leggibile dal frontend.
+
+    @ExceptionHandler(TrainingPreferencesService.InvalidPreferencesException.class)
+    ResponseEntity<Map<String, Object>> invalidPreferences(TrainingPreferencesService.InvalidPreferencesException e) {
+        return ResponseEntity.badRequest().body(Map.of("error", "INVALID_PREFERENCES", "reason", e.reason()));
+    }
 
     @ExceptionHandler(TrainingService.FutureDateException.class)
     ResponseEntity<Map<String, Object>> futureDate() {

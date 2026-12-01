@@ -35,6 +35,7 @@ public class PlanService {
     static final String RULES_MODEL = "rules-v1";
 
     private final TrainingPlanRepository plans;
+    private final TrainingPreferencesService preferences;
     private final WorkoutRepository workouts;
     private final FitnessProfileRepository profiles;
     private final RulePlanGenerator rules;
@@ -50,10 +51,20 @@ public class PlanService {
     }
     private final String aiModel;
 
+    /** Senza preferenze salvate: solo palestra con i giorni del profilo (test). */
     public PlanService(TrainingPlanRepository plans, WorkoutRepository workouts, FitnessProfileRepository profiles,
-                       RulePlanGenerator rules, AiPlanGenerator ai, ObjectMapper json, Clock clock,
+                       RulePlanGenerator rules, AiPlanGenerator ai, ObjectMapper json, Clock clock, int dailyLimit,
+                       String aiModel) {
+        this(plans, workouts, profiles, null, rules, ai, json, clock, dailyLimit, aiModel);
+    }
+
+    @org.springframework.beans.factory.annotation.Autowired
+    public PlanService(TrainingPlanRepository plans, WorkoutRepository workouts, FitnessProfileRepository profiles,
+                       TrainingPreferencesService preferences, RulePlanGenerator rules, AiPlanGenerator ai,
+                       ObjectMapper json, Clock clock,
                        @Value("${app.training.plan-daily-limit-per-user:5}") int dailyLimit,
                        @Value("${app.chat.model:openai/gpt-oss-120b}") String aiModel) {
+        this.preferences = preferences;
         this.plans = plans;
         this.workouts = workouts;
         this.profiles = profiles;
@@ -85,8 +96,13 @@ public class PlanService {
      */
     public PlanState generate(UUID userId) {
         FitnessProfile profile = profiles.findByUser_Id(userId).orElseThrow(ProfileRequiredException::new);
-        int days = profile.getTrainingDaysPerWeek();
-        if (days < 1) throw new NoTrainingDaysException();
+        TrainingPreferencesService.Preferences prefs = preferences != null ? preferences.get(userId)
+            : new TrainingPreferencesService.Preferences(
+                List.of(new TrainingPreferencesService.Activity("GYM", Math.max(0, profile.getTrainingDaysPerWeek()))),
+                null, List.of("GYM"), 60, false);
+        if (prefs.totalDays() < 1) throw new NoTrainingDaysException();
+        RulePlanGenerator.Input ruleInput = new RulePlanGenerator.Input(profile.getFitnessGoal(), profile.getExperienceLevel(),
+            prefs.activities(), prefs.otherActivity(), prefs.equipmentSet(), prefs.sessionMinutes());
 
         Instant now = clock.instant();
         PlanContent content;
@@ -96,14 +112,18 @@ public class PlanService {
         try {
             quota.reserve(userId, now);
             reserved = true;
-            content = ai.generate(new AiPlanGenerator.Input(days, profile.getFitnessGoal(), profile.getExperienceLevel(),
+            content = ai.generate(new AiPlanGenerator.Input(profile.getFitnessGoal(), profile.getExperienceLevel(),
                 Period.between(profile.getBirthDate(), LocalDate.now(clock.withZone(TrainingService.ZONE))).getYears(),
-                profile.getSex(), recentTraining(userId)));
+                profile.getSex(), recentTraining(userId), prefs.activities(), prefs.otherActivity(), prefs.equipmentSet(),
+                prefs.sessionMinutes()));
             source = "AI";
             model = aiModel;
-        } catch (ChatModel.NotConfiguredException e) {
+        } catch (ChatModel.NotConfiguredException | ChatModel.UnavailableException | ChatModel.RateLimitedException
+                 | DailyQuota.LimitReachedException e) {
+            // Senza AI (chiave, consenso, limite o risposta non valida) il piano a regole è sempre disponibile.
             if (reserved) quota.release(userId, now);
-            content = rules.generate(new RulePlanGenerator.Input(days, profile.getFitnessGoal(), profile.getExperienceLevel()));
+            if (!(e instanceof ChatModel.NotConfiguredException)) log.warn("AI training plan not used: {}", e.getClass().getSimpleName());
+            content = rules.generate(ruleInput);
             source = "RULES";
             model = RULES_MODEL;
         } catch (RuntimeException e) {

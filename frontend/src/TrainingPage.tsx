@@ -4,11 +4,14 @@ import { statusOf, type Session } from './auth';
 import { addDays, dayLabel, fmt, fmt1, isoDate } from './nutrition';
 import { WeightChart } from './WeightChart';
 import { WorkoutForm } from './WorkoutForm';
+import { PreferencesForm, PreferencesSummary } from './TrainingPreferences';
 import {
   createWorkout,
   deleteWorkout,
   fetchExercises,
+  activityLabel,
   fetchPlan,
+  fetchPreferences,
   fetchProgress,
   fetchSummary,
   fetchUsedExercises,
@@ -21,6 +24,7 @@ import {
   type PlanState,
   type Progress,
   type Summary,
+  type TrainingPreferences,
   type UsedExercise,
   type Workout,
   type WorkoutInput,
@@ -44,6 +48,7 @@ export function TrainingPage({ session, onUnauthorized, children, dataVersion = 
   const today = isoDate(new Date());
   const [catalog, setCatalog] = useState<Exercise[]>([]);
   const [plan, setPlan] = useState<PlanState | null>(null);
+  const [prefs, setPrefs] = useState<TrainingPreferences | null>(null);
   const [workouts, setWorkouts] = useState<Workout[] | null>(null);
   const [summary, setSummary] = useState<Summary | null>(null);
   const [used, setUsed] = useState<UsedExercise[]>([]);
@@ -84,6 +89,10 @@ export function TrainingPage({ session, onUnauthorized, children, dataVersion = 
   useEffect(() => {
     fetchExercises(session.token).then(setCatalog).catch(fail);
   }, [session.token, fail]);
+
+  useEffect(() => {
+    fetchPreferences(session.token).then(setPrefs).catch(fail);
+  }, [session.token, fail, dataVersion]);
 
   async function save(input: WorkoutInput) {
     try {
@@ -158,6 +167,8 @@ export function TrainingPage({ session, onUnauthorized, children, dataVersion = 
         <PlanCard
           session={session}
           state={plan}
+          prefs={prefs}
+          onPrefsSaved={setPrefs}
           onGenerated={p => setPlan(p)}
           onUnauthorized={onUnauthorized}
           onStart={start}
@@ -250,19 +261,26 @@ function WeekCard({ state, onStart }: { state: PlanState | null; onStart: (p: { 
 function PlanCard({
   session,
   state,
+  prefs,
+  onPrefsSaved,
   onGenerated,
   onUnauthorized,
   onStart,
 }: {
   session: Session;
   state: PlanState | null;
+  prefs: TrainingPreferences | null;
+  onPrefsSaved: (p: TrainingPreferences) => void;
   onGenerated: (s: PlanState) => void;
   onUnauthorized: () => void;
   onStart: (p: { planId: string; session: PlanSession }) => void;
 }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  const [editing, setEditing] = useState(false);
   const plan = state?.plan ?? null;
+  // Prima volta: senza piano e senza scelte salvate, si parte dalla scelta del tipo di allenamento.
+  const showForm = prefs !== null && (editing || (!plan && !prefs.saved));
 
   async function generate() {
     setBusy(true);
@@ -293,9 +311,24 @@ function PlanCard({
 
       {!plan && state && (
         <p className="coach-intro muted">
-          Un piano settimanale su misura per obiettivo, esperienza e giorni di allenamento del tuo profilo, che tiene conto
-          degli allenamenti che registri.
+          Un piano settimanale su misura: scegli che allenamento vuoi fare (anche più tipi insieme), con quale attrezzatura e
+          per quanto tempo. Tiene conto di obiettivo ed esperienza del profilo e degli allenamenti che registri.
         </p>
+      )}
+
+      {prefs && !showForm && !busy && <PreferencesSummary prefs={prefs} onEdit={() => setEditing(true)} />}
+      {showForm && !busy && (
+        <PreferencesForm
+          session={session}
+          initial={prefs}
+          onUnauthorized={onUnauthorized}
+          onCancel={plan || prefs.saved ? () => setEditing(false) : undefined}
+          onSaved={p => {
+            onPrefsSaved(p);
+            setEditing(false);
+            void generate();
+          }}
+        />
       )}
 
       {busy && (
@@ -317,8 +350,16 @@ function PlanCard({
                       {s.day}. {s.name}
                     </strong>
                     {s.focus && <small> · {s.focus}</small>}
+                    {s.type && (
+                      <span className="session-type">
+                        {activityLabel(s.type, prefs?.otherActivity)}
+                        {s.minutes ? ` · ${s.minutes} min` : ''}
+                      </span>
+                    )}
                   </span>
-                  <span className="muted-note">{s.exercises.length} esercizi</span>
+                  <span className="muted-note">
+                    {s.exercises.length} {s.exercises.length === 1 ? 'voce' : 'voci'}
+                  </span>
                 </summary>
                 <div className="table-wrap">
                   <table>
@@ -370,9 +411,11 @@ function PlanCard({
         </div>
       )}
       <div className="coach-actions">
-        <button type="button" className="secondary compact" onClick={() => void generate()} disabled={busy || !state}>
-          <RefreshCw size={15} /> {plan ? 'Nuovo piano' : 'Crea il mio piano'}
-        </button>
+        {!showForm && (
+          <button type="button" className="secondary compact" onClick={() => void generate()} disabled={busy || !state}>
+            <RefreshCw size={15} /> {plan ? 'Nuovo piano' : 'Crea il mio piano'}
+          </button>
+        )}
       </div>
       <p className="coach-disclaimer">
         {plan?.source === 'AI'
