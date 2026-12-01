@@ -73,14 +73,14 @@ export function ProfilePanel({ session, onUnauthorized, dataVersion = 0, onDataC
     <section className="form-panel">
       {state.status === 'loading' && (
         <>
-          <span className="eyebrow">UN ATTIMO</span>
+          <span className="eyebrow">Un attimo</span>
           <h2>Carico il tuo profilo…</h2>
         </>
       )}
 
       {state.status === 'error' && (
         <>
-          <span className="eyebrow">QUALCOSA NON VA</span>
+          <span className="eyebrow">Qualcosa non va</span>
           <h2>Profilo non disponibile</h2>
           <p>Non riesco a raggiungere il server. Controlla che il backend sia avviato.</p>
           <button type="button" className="primary" onClick={() => void load()}>
@@ -155,7 +155,7 @@ function ProfileSummary({ profile, saved, onEdit }: { profile: FitnessProfile; s
 
   return (
     <>
-      <span className="eyebrow">DATI SALVATI</span>
+      <span className="eyebrow">Dati salvati</span>
       <h2>I tuoi dati</h2>
       <p>Su questi dati si basano obiettivi giornalieri, piano di allenamento e consigli del coach.</p>
       {saved && (

@@ -116,7 +116,6 @@ export function Dashboard({ session, onUnauthorized, children, dataVersion = 0, 
       <div className="dash">
         <div className="dash-head">
           <div>
-            <span className="eyebrow">LA TUA DASHBOARD</span>
             <h2>I tuoi progressi</h2>
           </div>
           <div className="segmented" role="group" aria-label="Periodo">

@@ -44,7 +44,7 @@ export function ConsentGate({ session, status, onAccepted, onLogout, onUnauthori
   return (
     <main className="consent-gate">
       <section className="card consent-card" aria-labelledby="consent-title">
-        <span className="eyebrow">PRIVACY</span>
+        <span className="eyebrow">Privacy</span>
         <h2 id="consent-title">{changed ? 'L\'informativa privacy è cambiata' : 'Prima di continuare'}</h2>
         <p>
           {changed

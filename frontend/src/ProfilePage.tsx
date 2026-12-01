@@ -33,7 +33,6 @@ export function ProfilePage({
       <div className="dash">
         <div className="dash-head">
           <div>
-            <span className="eyebrow">ACCOUNT</span>
             <h2>Il tuo profilo</h2>
           </div>
         </div>

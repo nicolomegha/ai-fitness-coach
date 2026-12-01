@@ -36,7 +36,7 @@ export function ResetPasswordPanel({ token, onDone, onCancel }: { token: string;
 
   return (
     <section className="form-panel">
-      <span className="eyebrow">RECUPERO PASSWORD</span>
+      <span className="eyebrow">Recupero password</span>
       <h2>Scegli una nuova password</h2>
       <p>Dopo il salvataggio chiuderemo le sessioni aperte su tutti i dispositivi.</p>
       <form onSubmit={submit}>

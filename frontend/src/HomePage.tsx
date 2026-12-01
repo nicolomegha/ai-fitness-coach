@@ -1,5 +1,5 @@
 import { CheckInCard } from './CheckInCard';
-import { useCallback, useEffect, useState, type ReactNode } from 'react';
+import React, { useCallback, useEffect, useState, type ReactNode } from 'react';
 import { ArrowRight, CheckCircle2, Dumbbell, Flame, Play, Scale, Sparkles, UserRound, Utensils } from 'lucide-react';
 import { statusOf, type Session } from './auth';
 import { KcalWeekChart } from './KcalWeekChart';
@@ -42,7 +42,7 @@ export function HomePage({ session, onUnauthorized, onNavigate, children, dataVe
       <div className="dash">
         <div className="dash-head">
           <div>
-            <span className="eyebrow">{now.toLocaleDateString('it-IT', { weekday: 'long', day: 'numeric', month: 'long' }).toUpperCase()}</span>
+            <span className="eyebrow">{now.toLocaleDateString('it-IT', { weekday: 'long', day: 'numeric', month: 'long' })}</span>
             <h2>{greeting}</h2>
           </div>
         </div>
@@ -58,7 +58,7 @@ export function HomePage({ session, onUnauthorized, onNavigate, children, dataVe
 
         {data && !data.hasProfile && (
           <section className="card onboarding-cta" aria-labelledby="onboarding-title">
-            <span className="eyebrow">PRIMO PASSO</span>
+            <span className="eyebrow">Primo passo</span>
             <h3 id="onboarding-title">Raccontaci di te</h3>
             <p className="muted">
               Bastano pochi dati (altezza, peso, obiettivo, allenamenti a settimana) per calcolare i tuoi obiettivi di
@@ -69,6 +69,8 @@ export function HomePage({ session, onUnauthorized, onNavigate, children, dataVe
             </button>
           </section>
         )}
+
+        {data?.hasProfile && <TodayRings data={data} onNavigate={onNavigate} />}
 
         {data?.hasProfile && (
           <CheckInCard session={session} onUnauthorized={onUnauthorized} onOpenNutrition={() => onNavigate('nutrition')} />
@@ -96,13 +98,69 @@ export function HomePage({ session, onUnauthorized, onNavigate, children, dataVe
   );
 }
 
+/** Tre anelli: calorie e proteine di oggi, allenamenti della settimana. Si riempiono all'apertura. */
+function TodayRings({ data, onNavigate }: { data: Overview; onNavigate: (view: View) => void }) {
+  const t = data.targets;
+  const w = data.week;
+  return (
+    <section className="today-hero" aria-label="Oggi in breve">
+      <Ring kind="kcal" label="Calorie" value={data.todayNutrition.kcal} target={t?.calories ?? null} unit="kcal"
+        sub={t ? remainingText(t.calories - data.todayNutrition.kcal, 'kcal') : 'nessun obiettivo'} delay={0}
+        onClick={() => onNavigate('nutrition')} />
+      <Ring kind="protein" label="Proteine" value={data.todayNutrition.proteinG} target={t?.proteinG ?? null} unit="g"
+        sub={t ? remainingText(t.proteinG - data.todayNutrition.proteinG, 'g') : 'nessun obiettivo'} delay={0.12}
+        onClick={() => onNavigate('nutrition')} />
+      <Ring kind="training" label="Allenamenti" value={w.sessionsThisWeek} target={w.targetPerWeek}
+        unit={w.targetPerWeek !== null ? `di ${w.targetPerWeek}` : ''}
+        sub="questa settimana" delay={0.24} onClick={() => onNavigate('training')} />
+    </section>
+  );
+}
+
+function remainingText(left: number, unit: string) {
+  return left >= 0 ? `ne restano ${fmt(left)} ${unit}` : `${fmt(-left)} ${unit} oltre`;
+}
+
+const RING_R = 44;
+const RING_LEN = 2 * Math.PI * RING_R;
+
+function Ring({ kind, label, value, target, unit, sub, delay, onClick }: {
+  kind: 'kcal' | 'protein' | 'training';
+  label: string;
+  value: number;
+  target: number | null;
+  unit: string;
+  sub: string;
+  delay: number;
+  onClick: () => void;
+}) {
+  const ratio = target ? value / target : 0;
+  const offset = RING_LEN * (1 - Math.min(1, ratio));
+  const style = { '--ring-len': RING_LEN, '--ring-delay': `${delay}s`, strokeDasharray: RING_LEN, strokeDashoffset: offset } as React.CSSProperties;
+  const amount = target
+    ? `${fmt(value)} su ${fmt(target)}${kind === 'training' ? '' : ` ${unit}`}`
+    : fmt(value);
+  return (
+    <button type="button" className={`ring ${kind}`} onClick={onClick} aria-label={`${label}: ${amount}, ${sub}`}>
+      <svg viewBox="0 0 108 108" aria-hidden="true">
+        <circle className="ring-track" cx="54" cy="54" r={RING_R} />
+        {ratio > 0 && <circle className="ring-fill" cx="54" cy="54" r={RING_R} style={style} />}
+        <text className="ring-center" x="54" y="57" textAnchor="middle">{fmt(value)}</text>
+        <text className="ring-unit" x="54" y="75" textAnchor="middle">{unit}</text>
+      </svg>
+      <span className="ring-label">{label}</span>
+      <span className={`ring-sub${ratio > 1 && kind !== 'training' ? ' over' : ''}`}>{sub}</span>
+    </button>
+  );
+}
+
 function TodayFood({ data, onOpen }: { data: Overview; onOpen: () => void }) {
   const t = data.targets;
   const kcal = data.todayNutrition.kcal;
   const pct = t ? Math.min(100, Math.round((kcal / t.calories) * 100)) : 0;
   const remaining = t ? t.calories - kcal : null;
   return (
-    <section className="tile home-tile" aria-labelledby="home-food">
+    <section className="tile home-tile food" aria-labelledby="home-food">
       <span className="tile-label" id="home-food">
         <Flame size={16} /> Calorie di oggi
       </span>
@@ -133,7 +191,7 @@ function NextWorkout({ data, onOpen }: { data: Overview; onOpen: () => void }) {
   const target = w.targetPerWeek;
   const allDone = w.planSessions > 0 && w.next === null;
   return (
-    <section className="tile home-tile" aria-labelledby="home-workout">
+    <section className="tile home-tile workout" aria-labelledby="home-workout">
       <span className="tile-label" id="home-workout">
         <Dumbbell size={16} /> Allenamento
       </span>
@@ -167,7 +225,7 @@ function NextWorkout({ data, onOpen }: { data: Overview; onOpen: () => void }) {
 function WeightTile({ data, onOpen }: { data: Overview; onOpen: () => void }) {
   const w = data.weight;
   return (
-    <section className="tile home-tile" aria-labelledby="home-weight">
+    <section className="tile home-tile weight" aria-labelledby="home-weight">
       <span className="tile-label" id="home-weight">
         <Scale size={16} /> Peso
       </span>

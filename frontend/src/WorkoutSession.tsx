@@ -130,7 +130,7 @@ export function WorkoutSession({ userId, initial, onFinish, onCancel, onManual }
     <section className="card live-session" aria-labelledby="live-title">
       <div className="live-head">
         <div>
-          <span className="eyebrow">IN CORSO</span>
+          <span className="eyebrow">In corso</span>
           <h3 id="live-title">{s.title}</h3>
           <p className="muted-note">
             <Timer size={13} aria-hidden="true" /> <span aria-label="Tempo trascorso">{clock((now - s.startedAt) / 1000)}</span> · {doneSets}/{totalSets} serie

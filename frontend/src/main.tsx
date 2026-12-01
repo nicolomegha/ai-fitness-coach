@@ -29,6 +29,7 @@ import { UPDATE_READY, disablePush, registerServiceWorker } from './pwa';
 import { PrivacyLink } from './PrivacyPolicy';
 import { fetchConsents, isValid, type ConsentStatus } from './privacy';
 import './style.css';
+import './theme.css';
 
 const VIEW_KEY = 'formaai.view';
 const VIEWS: { value: View; label: string; icon: React.ReactNode }[] = [
@@ -221,7 +222,7 @@ function App() {
   }, [session, logout]);
 
   return (
-    <div className="shell">
+    <div className="shell" data-view={session ? view : 'auth'}>
       <header>
         <div className="brand">
           <Activity size={25} /> <span>FORMA<span className="accent">AI</span></span>
@@ -292,6 +293,7 @@ function App() {
               <button
                 key={v.value}
                 type="button"
+                data-view={v.value}
                 aria-current={view === v.value ? 'page' : undefined}
                 onClick={() => changeView(v.value)}
               >
@@ -299,6 +301,7 @@ function App() {
               </button>
             ))}
           </nav>
+          <div key={view} className="view-enter">
           {view === 'home' ? (
             <HomePage session={session} onUnauthorized={handleUnauthorized} onNavigate={changeView} dataVersion={dataVersion} />
           ) : view === 'progress' ? (
@@ -324,13 +327,14 @@ function App() {
               onDataChange={handleDataChange}
             />
           )}
+          </div>
           {/* Chat con il coach a comparsa, disponibile in ogni sezione. La chiave la azzera cambiando utente. */}
           <ChatLauncher key={session.id} session={session} onUnauthorized={handleUnauthorized} />
         </>
       ) : (
       <main>
         <section className="intro">
-          <div className="eyebrow">IL TUO PERCORSO, GUIDATO DAI DATI</div>
+          <div className="eyebrow">Il tuo percorso, guidato dai dati</div>
           <h1>Un coach che evolve <em>insieme a te.</em></h1>
           <p>
             Monitora i tuoi progressi, costruisci abitudini sostenibili e preparati a un'esperienza di coaching

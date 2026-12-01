@@ -111,7 +111,6 @@ export function NutritionPage({ session, onUnauthorized, children, dataVersion =
       <div className="dash">
         <div className="dash-head">
           <div>
-            <span className="eyebrow">{tab === 'diary' ? 'DIARIO ALIMENTARE' : 'MENU CONSIGLIATO'}</span>
             <h2>Alimentazione</h2>
           </div>
           {tab === 'diary' && (

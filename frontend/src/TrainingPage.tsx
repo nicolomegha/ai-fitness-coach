@@ -160,7 +160,6 @@ export function TrainingPage({ session, onUnauthorized, children, dataVersion = 
       <div className="dash">
         <div className="dash-head">
           <div>
-            <span className="eyebrow">DIARIO ALLENAMENTI</span>
             <h2>Allenamenti</h2>
           </div>
           {!form && !live && (
