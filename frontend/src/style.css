@@ -485,3 +485,35 @@ footer .link-button.inline{color:inherit}
 .scanner-manual input{padding:10px 12px}
 .scanner-manual .secondary.compact{width:auto;margin:0}
 .update-banner{margin:16px 0 0}
+/* Modalità allenamento */
+.live-session{border-color:#4f6b57;display:grid;gap:12px}
+.live-head{display:flex;align-items:flex-start;justify-content:space-between;gap:12px}
+.live-head h3{margin:4px 0 2px;font:800 22px Manrope}
+.live-head .muted-note svg{vertical-align:-2px}
+.live-finish{width:auto;display:inline-flex;margin:0;background:#b4f277;color:#0c1b0f;border-color:#b4f277}
+.live-finish:hover{color:#0c1b0f;background:#c6f78f}
+.rest-bar{position:sticky;top:8px;z-index:5;display:flex;align-items:center;gap:8px;padding:10px 12px;border-radius:12px;background:#1f3324;border:1px solid #b4f277;overflow:hidden}
+.rest-fill{position:absolute;inset:0 auto 0 0;background:#2c4a33;transition:width .25s linear}
+.rest-time{position:relative;flex:1;font:800 18px Manrope;color:#e9f1ec;font-variant-numeric:tabular-nums}
+.rest-bar button{position:relative;border:1px solid #4f6b57;background:#111d16;color:#e9f1ec;border-radius:8px;padding:6px 10px;font-weight:700;display:flex;align-items:center}
+.live-finish-form{display:grid;gap:6px;padding:12px;border:1px solid #304338;border-radius:12px;background:#0f1a14}
+.live-finish-form select{background:#0b1610;border:1px solid #34483b;border-radius:10px;color:#fff;padding:10px;font:inherit;max-width:260px}
+.card form.live-finish-form label{margin:0}
+.live-exercises{list-style:none;margin:0;padding:0;display:grid;gap:10px}
+.live-exercise{border:1px solid #304338;border-radius:14px;padding:12px 14px;background:#0f1a14}
+.live-exercise.done{border-color:#4f6b57;opacity:.85}
+.live-ex-head{display:flex;align-items:baseline;justify-content:space-between;gap:8px;flex-wrap:wrap}
+.live-ex-head h4{margin:0;font-size:15px}
+.live-last{margin:6px 0 0;font-size:12.5px;color:#9cb0a1}
+.live-suggestion{margin:4px 0 0;font-size:12.5px;color:#b4f277;display:flex;gap:6px;align-items:flex-start;line-height:1.45}
+.live-suggestion svg{flex:none;margin-top:2px}
+.live-sets{width:100%;border-collapse:collapse;margin-top:8px}
+.live-sets th,.live-sets td{padding:4px;text-align:center;font-size:12.5px}
+.live-sets thead th{color:#8ba192;font-weight:600}
+.live-sets tbody th{width:44px;color:#9cb0a1}
+.live-sets input{padding:9px 8px;text-align:center;font-size:15px;font-variant-numeric:tabular-nums}
+.live-sets tr.done input{border-color:#4f6b57;background:#15241a}
+.set-check{width:44px;height:40px;border-radius:10px;border:1px solid #34483b;background:#0b1610;color:#5d7a63;display:flex;align-items:center;justify-content:center;margin:auto}
+.set-check[aria-pressed=true]{background:#b4f277;border-color:#b4f277;color:#0c1b0f}
+.live-foot{justify-content:space-between}
+.live-cancel{font-size:13px;color:#c7d6ca}

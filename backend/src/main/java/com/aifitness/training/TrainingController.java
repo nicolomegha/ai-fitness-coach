@@ -49,10 +49,12 @@ public class TrainingController {
     private final ExerciseCatalog catalog;
 
     private final TrainingPreferencesService preferences;
+    private final SessionPrepService prep;
 
     public TrainingController(TrainingService service, PlanService plans, ExerciseCatalog catalog,
-                              TrainingPreferencesService preferences) {
+                              TrainingPreferencesService preferences, SessionPrepService prep) {
         this.preferences = preferences;
+        this.prep = prep;
         this.service = service;
         this.plans = plans;
         this.catalog = catalog;
@@ -115,6 +117,18 @@ public class TrainingController {
     @PostMapping("/plan")
     public ResponseEntity<PlanState> generatePlan(@AuthenticationPrincipal Jwt jwt) {
         return ResponseEntity.status(HttpStatus.CREATED).body(plans.generate(userId(jwt)));
+    }
+
+    /** Sessione del piano pronta per la modalità allenamento: ultima volta e suggerimento per ogni esercizio. */
+    @GetMapping("/plan/sessions/{day}")
+    public SessionPrepService.SessionPrep session(@AuthenticationPrincipal Jwt jwt, @org.springframework.web.bind.annotation.PathVariable int day,
+                                                  @RequestParam(required = false) UUID planId) {
+        return prep.prepare(userId(jwt), planId, day);
+    }
+
+    @ExceptionHandler(SessionPrepService.PlanNotFoundException.class)
+    ResponseEntity<Map<String, Object>> planNotFound() {
+        return ResponseEntity.status(HttpStatus.NOT_FOUND).body(Map.of("error", "PLAN_NOT_FOUND"));
     }
 
     /** Tipi di allenamento scelti, attrezzatura e durata; predefiniti (palestra) se non ancora salvati. */

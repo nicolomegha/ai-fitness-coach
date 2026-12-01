@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { AxiosError, AxiosHeaders } from 'axios';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { TrainingPage } from './TrainingPage';
+import { fetchSessionPrep } from './liveSession';
 import {
   createWorkout,
   deleteWorkout,
@@ -18,6 +19,11 @@ import {
   type PlanState,
   type TrainingPreferences,
 } from './training';
+
+vi.mock('./liveSession', async importOriginal => ({
+  ...(await importOriginal<typeof import('./liveSession')>()),
+  fetchSessionPrep: vi.fn(),
+}));
 
 vi.mock('./training', async importOriginal => ({
   ...(await importOriginal<typeof import('./training')>()),
@@ -112,18 +118,47 @@ describe('TrainingPage', () => {
     expect(within(screen.getByRole('region', { name: 'Ultime 8 settimane' })).getAllByRole('row')).toHaveLength(3);
   });
 
-  it('una sessione del piano apre il modulo collegato al piano', async () => {
-    render(<TrainingPage session={session} onUnauthorized={vi.fn()} />);
+  it('una sessione del piano apre la modalità allenamento, che si riprende dopo un ricaricamento e si salva', async () => {
+    localStorage.clear();
+    vi.mocked(fetchSessionPrep).mockResolvedValue({
+      planId: 'p1', day: 2, name: 'Full body B', sessionType: 'GYM', minutes: 60,
+      exercises: [{ exerciseKey: 'push-up', name: 'Piegamenti', type: 'BODYWEIGHT', sets: 3, reps: '10', restSec: 60, notes: null,
+        last: null, suggestion: { weightKg: null, reps: 10, durationSec: null, text: 'Prima volta: punta a 10-10 ripetizioni con buona tecnica.' } }],
+    });
+    const { unmount } = render(<TrainingPage session={session} onUnauthorized={vi.fn()} />);
     const user = userEvent.setup();
     const week = await screen.findByRole('region', { name: 'Questa settimana' });
 
     await user.click(within(week).getByRole('button', { name: /Inizia/ }));
-    expect(screen.getByRole('heading', { name: 'Sessione 2 del piano' })).toBeInTheDocument();
-    await user.type(screen.getByLabelText('Ripetizioni serie 1 di Piegamenti'), '10');
-    await user.click(screen.getByRole('button', { name: /Salva allenamento/ }));
+    expect(fetchSessionPrep).toHaveBeenCalledWith('t', 'p1', 2);
+    expect(await screen.findByRole('heading', { name: 'Full body B' })).toBeInTheDocument();
+    expect(screen.getByLabelText('Ripetizioni serie 1 di Piegamenti')).toHaveValue('10');
+    await user.click(screen.getByRole('button', { name: 'Serie 1 di Piegamenti fatta' }));
 
-    expect(createWorkout).toHaveBeenCalledWith('t', expect.objectContaining({ planId: 'p1', planDay: 2, title: 'Full body B' }));
+    // Ricaricando la pagina la sessione resta, con la serie segnata.
+    unmount();
+    render(<TrainingPage session={session} onUnauthorized={vi.fn()} />);
+    expect(await screen.findByRole('button', { name: 'Serie 1 di Piegamenti fatta' })).toHaveAttribute('aria-pressed', 'true');
+
+    await user.click(screen.getByRole('button', { name: /Termina/ }));
+    await user.click(screen.getByRole('button', { name: 'Salva allenamento' }));
+    expect(createWorkout).toHaveBeenCalledWith('t', expect.objectContaining({
+      planId: 'p1', planDay: 2, title: 'Full body B',
+      sets: [{ exerciseKey: 'push-up', exerciseName: 'Piegamenti', reps: 10 }],
+    }));
     expect(await screen.findByText('Allenamento salvato.')).toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: 'Full body B' })).not.toBeInTheDocument();
+  });
+
+  it('dalla modalità allenamento si può passare al modulo completo', async () => {
+    localStorage.clear();
+    vi.mocked(fetchSessionPrep).mockResolvedValue({ planId: 'p1', day: 2, name: 'Full body B', sessionType: null, minutes: null,
+      exercises: [{ exerciseKey: 'push-up', name: 'Piegamenti', type: 'BODYWEIGHT', sets: 3, reps: '10', restSec: 60, notes: null, last: null, suggestion: null }] });
+    render(<TrainingPage session={session} onUnauthorized={vi.fn()} />);
+    const user = userEvent.setup();
+    await user.click(within(await screen.findByRole('region', { name: 'Questa settimana' })).getByRole('button', { name: /Inizia/ }));
+    await user.click(await screen.findByRole('button', { name: 'Preferisci inserire tutto a mano?' }));
+    expect(screen.getByRole('heading', { name: 'Sessione 2 del piano' })).toBeInTheDocument();
   });
 
   it('genera un nuovo piano e spiega gli errori', async () => {

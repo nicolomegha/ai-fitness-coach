@@ -5,6 +5,8 @@ import { addDays, dayLabel, fmt, fmt1, isoDate } from './nutrition';
 import { WeightChart } from './WeightChart';
 import { WorkoutForm } from './WorkoutForm';
 import { PreferencesForm, PreferencesSummary } from './TrainingPreferences';
+import { WorkoutSession } from './WorkoutSession';
+import { clearLiveSession, fetchSessionPrep, loadLiveSession, startSession, type LiveSession } from './liveSession';
 import {
   createWorkout,
   deleteWorkout,
@@ -55,6 +57,9 @@ export function TrainingPage({ session, onUnauthorized, children, dataVersion = 
   const [form, setForm] = useState<{ fromPlan: { planId: string; session: PlanSession } | null } | null>(null);
   const [error, setError] = useState(false);
   const [saved, setSaved] = useState(false);
+  // Sessione guidata in corso (ripresa anche dopo un ricaricamento).
+  const [live, setLive] = useState<LiveSession | null>(() => loadLiveSession(session.id));
+  const [startError, setStartError] = useState('');
 
   const fail = useCallback(
     (err: unknown) => {
@@ -105,6 +110,7 @@ export function TrainingPage({ session, onUnauthorized, children, dataVersion = 
       throw new Error(trainingErrorText(err));
     }
     setForm(null);
+    setLive(null);
     setSaved(true);
     await load();
   }
@@ -118,10 +124,35 @@ export function TrainingPage({ session, onUnauthorized, children, dataVersion = 
     }
   }
 
-  function start(fromPlan: { planId: string; session: PlanSession } | null) {
+  /** Allenamento libero: modulo completo. Sessione del piano: modalità allenamento guidata. */
+  async function start(fromPlan: { planId: string; session: PlanSession } | null) {
     setSaved(false);
-    setForm({ fromPlan });
+    setStartError('');
     window.scrollTo?.({ top: 0, behavior: 'smooth' });
+    if (!fromPlan) {
+      setForm({ fromPlan: null });
+      return;
+    }
+    if (live) return; // c'è già una sessione in corso: resta quella
+    try {
+      const prep = await fetchSessionPrep(session.token, fromPlan.planId, fromPlan.session.day);
+      setForm(null);
+      setLive(startSession(prep));
+    } catch (err) {
+      if (statusOf(err) === 401) return onUnauthorized();
+      // Senza preparazione (es. server irraggiungibile) si registra con il modulo, già compilato dal piano.
+      setStartError('Non riesco a preparare la sessione guidata: registrala con il modulo.');
+      setForm({ fromPlan });
+    }
+  }
+
+  /** Dalla sessione guidata al modulo completo, con gli esercizi della stessa sessione del piano. */
+  function manualFromLive() {
+    if (!live) return;
+    const planSession = plan?.plan?.id === live.planId ? plan.plan.content.sessions.find(x => x.day === live.day) : undefined;
+    clearLiveSession(session.id);
+    setLive(null);
+    setForm({ fromPlan: planSession ? { planId: live.planId, session: planSession } : null });
   }
 
   return (
@@ -132,8 +163,8 @@ export function TrainingPage({ session, onUnauthorized, children, dataVersion = 
             <span className="eyebrow">DIARIO ALLENAMENTI</span>
             <h2>Allenamenti</h2>
           </div>
-          {!form && (
-            <button type="button" className="primary compact head-action" onClick={() => start(null)} disabled={catalog.length === 0}>
+          {!form && !live && (
+            <button type="button" className="primary compact head-action" onClick={() => void start(null)} disabled={catalog.length === 0}>
               <Plus size={17} /> Registra allenamento
             </button>
           )}
@@ -153,6 +184,18 @@ export function TrainingPage({ session, onUnauthorized, children, dataVersion = 
           </div>
         )}
 
+        {startError && <div role="alert" className="status error">{startError}</div>}
+        {live && (
+          <WorkoutSession
+            key={`${live.planId}-${live.day}-${live.startedAt}`}
+            userId={session.id}
+            initial={live}
+            onFinish={save}
+            onCancel={() => setLive(null)}
+            onManual={manualFromLive}
+          />
+        )}
+
         {form && (
           <WorkoutForm
             key={form.fromPlan ? `${form.fromPlan.planId}-${form.fromPlan.session.day}` : 'free'}
@@ -163,7 +206,7 @@ export function TrainingPage({ session, onUnauthorized, children, dataVersion = 
           />
         )}
 
-        <WeekCard state={plan} onStart={start} />
+        <WeekCard state={plan} onStart={p => void start(p)} />
         <PlanCard
           session={session}
           state={plan}
@@ -171,7 +214,7 @@ export function TrainingPage({ session, onUnauthorized, children, dataVersion = 
           onPrefsSaved={setPrefs}
           onGenerated={p => setPlan(p)}
           onUnauthorized={onUnauthorized}
-          onStart={start}
+          onStart={p => void start(p)}
         />
         <HistoryCard workouts={workouts} today={today} onDelete={remove} />
       </div>

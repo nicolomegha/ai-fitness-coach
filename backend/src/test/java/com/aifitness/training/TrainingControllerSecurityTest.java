@@ -40,6 +40,7 @@ class TrainingControllerSecurityTest {
     @MockitoBean private TrainingService service;
     @MockitoBean private PlanService plans;
     @MockitoBean private TrainingPreferencesService preferences;
+    @MockitoBean private SessionPrepService prep;
 
     private static RequestPostProcessor user() {
         return jwt().jwt(t -> t.subject(USER_ID.toString()));

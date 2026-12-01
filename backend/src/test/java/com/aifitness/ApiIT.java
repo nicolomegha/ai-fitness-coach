@@ -933,6 +933,37 @@ class ApiIT {
         assertEquals(0, body(call(HttpMethod.GET, "/api/v1/notifications", null, token)).get("devices").asInt());
     }
 
+    @Test
+    void sessionPrepShowsLastTimeAndProgression() throws Exception {
+        String token = newUserToken();
+        putProfile(token, "80.00", "1995-05-10"); // massa muscolare, principiante, 3 giorni: palestra predefinita
+        assertEquals(404, call(HttpMethod.GET, "/api/v1/training/plan/sessions/1", null, token).getStatusCode().value());
+
+        JsonNode plan = body(call(HttpMethod.POST, "/api/v1/training/plan", null, token)).get("plan");
+        JsonNode first = plan.get("content").get("sessions").get(0).get("exercises").get(0);
+        String key = first.get("exerciseKey").asText();
+        assertEquals("goblet-squat", key);
+        assertEquals("8-12", first.get("reps").asText());
+
+        // Prima volta: nessun dato precedente, si parte dal limite basso.
+        JsonNode prep = body(call(HttpMethod.GET, "/api/v1/training/plan/sessions/1", null, token));
+        assertTrue(prep.get("exercises").get(0).get("last").isNull());
+        assertEquals(8, prep.get("exercises").get(0).get("suggestion").get("reps").asInt());
+
+        // 3 serie da 12 a 20 kg: la prossima volta 22,5 kg da 8.
+        Map<String, Object> set = Map.of("exerciseKey", key, "exerciseName", "Goblet squat", "reps", 12, "weightKg", 20);
+        assertEquals(201, call(HttpMethod.POST, "/api/v1/training/workouts", Map.of(
+            "performedOn", LocalDate.now().toString(), "title", "Full body A", "planId", plan.get("id").asText(), "planDay", 1,
+            "sets", List.of(set, set, set)), token).getStatusCode().value());
+        JsonNode ex = body(call(HttpMethod.GET, "/api/v1/training/plan/sessions/1?planId=" + plan.get("id").asText(), null, token))
+            .get("exercises").get(0);
+        assertEquals(3, ex.get("last").get("sets").size());
+        assertEquals(22.5, ex.get("suggestion").get("weightKg").asDouble(), 0.001);
+        assertEquals(8, ex.get("suggestion").get("reps").asInt());
+        assertTrue(ex.get("suggestion").get("text").asText().contains("22,5 kg"));
+        assertEquals(404, call(HttpMethod.GET, "/api/v1/training/plan/sessions/7", null, token).getStatusCode().value());
+    }
+
     /** Token dall'ultima email con quel tipo di link inviata a {@code email}. */
     private String linkToken(String email, String kind) {
         ArgumentCaptor<String> text = ArgumentCaptor.forClass(String.class);
