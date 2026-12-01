@@ -254,9 +254,12 @@ test('allenamenti: sceglie tipi combinati, attrezzatura e durata e riceve il pia
   await prefs.getByRole('checkbox', { name: /Corpo libero/ }).check();
   await prefs.getByRole('checkbox', { name: /Yoga/ }).check();
   await prefs.getByRole('button', { name: 'Un giorno in meno di Yoga' }).click();
-  await prefs.getByRole('checkbox', { name: 'Palestra attrezzata' }).uncheck();
-  await prefs.getByRole('checkbox', { name: 'Elastici' }).check();
-  await prefs.getByRole('radio', { name: '30 min' }).check();
+  // Attrezzatura e durata sono pulsanti: si clicca il testo (la casella vera è nascosta).
+  await prefs.getByText('Palestra attrezzata', { exact: true }).click();
+  await prefs.getByText('Elastici', { exact: true }).click();
+  await prefs.getByText('30 min', { exact: true }).click();
+  await expect(prefs.getByRole('checkbox', { name: 'Palestra attrezzata' })).not.toBeChecked();
+  await expect(prefs.getByRole('radio', { name: '30 min' })).toBeChecked();
   await expect(prefs.getByText(/Totale:/)).toHaveText('Totale: 3 giorni a settimana');
   await expectNoHorizontalOverflow(page);
   await prefs.getByRole('button', { name: 'Salva e crea il piano' }).click();
