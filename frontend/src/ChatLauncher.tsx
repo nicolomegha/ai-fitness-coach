@@ -26,6 +26,30 @@ export function ChatLauncher({ session, onUnauthorized }: Props) {
     return () => document.removeEventListener('keydown', onKey);
   }, [open]);
 
+  // Sul telefono la chat occupa lo schermo: la pagina sotto non scorre e il pannello segue
+  // l'area visibile reale, così la tastiera dell'iPhone non copre il campo di testo.
+  useEffect(() => {
+    if (!open) return;
+    const root = document.documentElement;
+    root.classList.add('chat-open');
+    const vv = window.visualViewport;
+    const fit = () => {
+      if (!vv) return;
+      root.style.setProperty('--vv-h', `${vv.height}px`);
+      root.style.setProperty('--vv-top', `${vv.offsetTop}px`);
+    };
+    fit();
+    vv?.addEventListener('resize', fit);
+    vv?.addEventListener('scroll', fit);
+    return () => {
+      root.classList.remove('chat-open');
+      root.style.removeProperty('--vv-h');
+      root.style.removeProperty('--vv-top');
+      vv?.removeEventListener('resize', fit);
+      vv?.removeEventListener('scroll', fit);
+    };
+  }, [open]);
+
   function close() {
     setOpen(false);
     buttonRef.current?.focus();

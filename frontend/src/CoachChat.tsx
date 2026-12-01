@@ -61,10 +61,21 @@ export function CoachChat({ session, onUnauthorized, onClose, open = true }: Pro
     } catch {
       // Storage non disponibile: la conversazione resta solo in memoria.
     }
-    // Mostra sempre l'ultimo messaggio.
+  }, [messages, session.id]);
+
+  // Mostra sempre l'ultimo messaggio, anche mentre il coach scrive e quando si riapre il pannello.
+  useEffect(() => {
     const log = logRef.current;
     if (log) log.scrollTop = log.scrollHeight;
-  }, [messages, session.id]);
+  }, [messages, busy, open]);
+
+  // Il campo cresce con il testo (fino a circa 5 righe), poi scorre.
+  useEffect(() => {
+    const el = inputRef.current;
+    if (!el) return;
+    el.style.height = 'auto';
+    el.style.height = `${Math.min(el.scrollHeight, 140)}px`;
+  }, [draft]);
 
   async function send(text: string) {
     const content = text.trim();
@@ -156,12 +167,12 @@ export function CoachChat({ session, onUnauthorized, onClose, open = true }: Pro
     <section className="card chat" aria-labelledby="chat-title">
       <div className="card-head">
         <h3 id="chat-title">
-          <MessageCircle size={18} aria-hidden="true" /> Chiedi al coach
+          <span className="chat-avatar" aria-hidden="true"><MessageCircle size={16} /></span> Chiedi al coach
         </h3>
         <div className="chat-head-actions">
           {messages.length > 0 && (
             <button type="button" className="link-button" onClick={clear}>
-              <Trash2 size={14} aria-hidden="true" /> Nuova chat
+              <Trash2 size={14} aria-hidden="true" /> <span className="chat-new-label">Nuova chat</span>
             </button>
           )}
           {onClose && (
@@ -201,7 +212,8 @@ export function CoachChat({ session, onUnauthorized, onClose, open = true }: Pro
         ))}
         {busy && (
           <div className="bubble assistant typing" role="status">
-            <span className="dot-pulse" aria-hidden="true" /> Il coach sta scrivendo…
+            <span className="typing-dots" aria-hidden="true"><i /><i /><i /></span>
+            <span className="sr-only">Il coach sta scrivendo…</span>
           </div>
         )}
       </div>
@@ -231,7 +243,8 @@ export function CoachChat({ session, onUnauthorized, onClose, open = true }: Pro
         <textarea
           id="chat-input"
           ref={inputRef}
-          rows={2}
+          rows={1}
+          enterKeyHint="send"
           maxLength={MAX_MESSAGE_LENGTH}
           value={draft}
           onChange={e => setDraft(e.target.value)}
