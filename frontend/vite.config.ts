@@ -38,7 +38,8 @@ export default defineConfig({
   ],
   server: { proxy: api },
   // "npm run preview" serve la build con il service worker: utile per provare installazione e notifiche.
-  preview: { proxy: api },
+  // Per provarla sul telefono anche fuori casa con un tunnel HTTPS (localhost.run / Cloudflare quick tunnel).
+  preview: { proxy: api, allowedHosts: ['.lhr.life', '.localhost.run', '.trycloudflare.com'] },
   test: {
     environment: 'jsdom',
     globals: true,
