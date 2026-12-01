@@ -96,13 +96,13 @@ class ApiIT {
     void migrationsProduceExpectedSchema() {
         List<String> versions = jdbc.queryForList(
             "select version from flyway_schema_history where success order by installed_rank", String.class);
-        assertEquals(List.of("1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12", "13"), versions);
+        assertEquals(List.of("1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12", "13", "14"), versions);
 
         List<String> tables = jdbc.queryForList(
             "select table_name from information_schema.tables where table_schema = 'public' "
                 + "and table_name <> 'flyway_schema_history' order by table_name", String.class);
         assertEquals(List.of("auth_attempts", "body_measurements", "coach_advice", "consents", "daily_usage", "fitness_profiles", "food_entries", "meal_plans",
-            "one_time_tokens", "refresh_tokens", "training_plans", "training_preferences", "users", "workout_sets", "workouts"), tables);
+            "one_time_tokens", "push_subscriptions", "refresh_tokens", "reminder_settings", "training_plans", "training_preferences", "users", "workout_sets", "workouts"), tables);
     }
 
     // ---------------------------------------------------------------- auth
@@ -893,6 +893,44 @@ class ApiIT {
         for (int i = 1; i < sessions.size(); i++) {
             assertTrue(!sessions.get(i).get("type").asText().equals(sessions.get(i - 1).get("type").asText()), "tipi alternati");
         }
+    }
+
+    @Test
+    void notificationSubscriptionsAndReminders() throws Exception {
+        String token = newUserToken();
+        // Nei test non ci sono chiavi VAPID: notifiche non disponibili, ma iscrizioni e promemoria si gestiscono.
+        JsonNode config = body(call(HttpMethod.GET, "/api/v1/notifications", null, token));
+        assertEquals(false, config.get("available").asBoolean());
+        assertEquals(0, config.get("devices").asInt());
+        assertEquals(false, config.get("reminders").get("diaryEnabled").asBoolean());
+
+        Map<String, Object> keys = Map.of("p256dh", "BCVxsr7N_eNgVRqvHtD0zTZsEc6-VV-JvLexhqUzORcxaOzi6-AYWXvTBHm4bjyPjs7Vd8pZGH6SRpkNtoIAiw4",
+            "auth", "BTBZMqHH6r4Tts7J_aSIgg");
+        ResponseEntity<String> ssrf = call(HttpMethod.POST, "/api/v1/notifications/subscriptions",
+            Map.of("endpoint", "https://127.0.0.1:8081/actuator", "keys", keys), token);
+        assertEquals(400, ssrf.getStatusCode().value());
+        assertEquals("INVALID_SUBSCRIPTION", body(ssrf).get("error").asText());
+
+        String endpoint = "https://fcm.googleapis.com/fcm/send/it-" + UUID.randomUUID();
+        assertEquals(204, call(HttpMethod.POST, "/api/v1/notifications/subscriptions",
+            Map.of("endpoint", endpoint, "keys", keys), token).getStatusCode().value());
+        assertEquals(1, body(call(HttpMethod.GET, "/api/v1/notifications", null, token)).get("devices").asInt());
+
+        JsonNode saved = body(call(HttpMethod.PUT, "/api/v1/notifications/reminders", Map.of(
+            "timezone", "Europe/Rome", "diaryEnabled", true, "diaryTime", "21:15", "workoutEnabled", true,
+            "workoutDays", List.of(2, 4), "workoutTime", "18:00", "weighEnabled", false, "weighDay", 1, "weighTime", "08:00"), token));
+        assertEquals("21:15", saved.get("diaryTime").asText());
+        assertEquals(List.of(2, 4), List.of(saved.get("workoutDays").get(0).asInt(), saved.get("workoutDays").get(1).asInt()));
+        assertEquals("21:15", body(call(HttpMethod.GET, "/api/v1/notifications", null, token)).get("reminders").get("diaryTime").asText());
+
+        ResponseEntity<String> test = call(HttpMethod.POST, "/api/v1/notifications/test", null, token);
+        assertEquals(503, test.getStatusCode().value());
+        assertEquals("PUSH_NOT_CONFIGURED", body(test).get("error").asText());
+
+        // Uscendo dall'account il dispositivo smette di ricevere notifiche.
+        assertEquals(204, call(HttpMethod.DELETE, "/api/v1/notifications/subscriptions", Map.of("endpoint", endpoint), token)
+            .getStatusCode().value());
+        assertEquals(0, body(call(HttpMethod.GET, "/api/v1/notifications", null, token)).get("devices").asInt());
     }
 
     /** Token dall'ultima email con quel tipo di link inviata a {@code email}. */

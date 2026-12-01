@@ -83,6 +83,11 @@ app:
     # Cookie di rinnovo solo su HTTPS; i browser lo accettano anche su http://localhost
     cookie-secure: ${COOKIE_SECURE:true}
     registrations-per-ip-hour: ${REGISTRATIONS_PER_IP_HOUR:30}
+  # Notifiche push (promemoria). Chiavi VAPID: vedi README; senza, i promemoria sono disattivati.
+  push:
+    vapid-public-key: ${VAPID_PUBLIC_KEY:}
+    vapid-private-key: ${VAPID_PRIVATE_KEY:}
+    subject: ${VAPID_SUBJECT:mailto:admin@formaai.local}
   privacy:
     policy-version: ${PRIVACY_POLICY_VERSION:2026-12-01}
   jwt:

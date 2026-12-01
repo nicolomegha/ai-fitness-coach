@@ -25,6 +25,7 @@ import {
 import { ResetPasswordPanel, VerifyEmailBanner } from './AccountSecurity';
 import { ConsentGate } from './ConsentGate';
 import { ErrorBoundary } from './ErrorBoundary';
+import { disablePush, registerServiceWorker } from './pwa';
 import { PrivacyLink } from './PrivacyPolicy';
 import { fetchConsents, isValid, type ConsentStatus } from './privacy';
 import './style.css';
@@ -121,6 +122,27 @@ function App() {
     setSession(next);
   }
 
+  /** "Esci" scelto dall'utente: su questo dispositivo smettono anche le notifiche (potrebbe usarlo un'altra persona). */
+  const manualLogout = useCallback(async () => {
+    if (session) {
+      await Promise.race([disablePush(session.token), new Promise(resolve => setTimeout(resolve, 2000))]).catch(() => undefined);
+    }
+    logout();
+  }, [session, logout]);
+
+  // Senza connessione l'interfaccia resta usabile; i dati si aggiornano al ritorno della rete.
+  const [offline, setOffline] = useState(() => typeof navigator !== 'undefined' && navigator.onLine === false);
+  useEffect(() => {
+    const on = () => setOffline(false);
+    const off = () => setOffline(true);
+    window.addEventListener('online', on);
+    window.addEventListener('offline', off);
+    return () => {
+      window.removeEventListener('online', on);
+      window.removeEventListener('offline', off);
+    };
+  }, []);
+
   /** Nuova sessione dopo il cambio password (le altre sono state chiuse). */
   const handleSessionChange = useCallback((next: Session) => {
     saveSession(next);
@@ -128,6 +150,12 @@ function App() {
   }, []);
 
   const [view, setView] = useState<View>(() => {
+    // Aperta da una notifica (?view=nutrition...): si va direttamente alla sezione.
+    const linked = linkParam('view');
+    if (linked && (VIEWS.some(v => v.value === linked) || linked === 'profile')) {
+      clearLinkParams();
+      return linked as View;
+    }
     try {
       const saved = sessionStorage.getItem(VIEW_KEY);
       return VIEWS.some(v => v.value === saved) || saved === 'profile' ? (saved as View) : 'home';
@@ -196,12 +224,17 @@ function App() {
             email={session.email}
             active={view === 'profile'}
             onProfile={() => changeView('profile')}
-            onLogout={() => logout()}
+            onLogout={() => void manualLogout()}
           />
         ) : (
           <span className="tag">EARLY ACCESS · v0.1</span>
         )}
       </header>
+      {offline && (
+        <div role="status" className="status offline-banner">
+          Sei offline: puoi consultare l'app, le modifiche e i dati nuovi arriveranno quando torni online.
+        </div>
+      )}
       {verifyNotice && (
         <div role={verifyNotice.kind === 'error' ? 'alert' : 'status'} className={`status ${verifyNotice.kind} app-notice`}>
           {verifyNotice.text}
@@ -268,7 +301,7 @@ function App() {
             <ProfilePage
               session={session}
               onUnauthorized={handleUnauthorized}
-              onLogout={() => logout()}
+              onLogout={() => void manualLogout()}
               onHealthConsentRevoked={recheckConsents}
               onDeleted={() => logout('Account e dati eliminati.')}
               onSessionChange={handleSessionChange}
@@ -331,6 +364,8 @@ function clearLinkParams() {
     // Ignora.
   }
 }
+
+registerServiceWorker();
 
 createRoot(document.getElementById('root')!).render(
   <React.StrictMode>

@@ -39,6 +39,16 @@ public class AppMetrics {
         registry.counter("formaai.auth.login", "outcome", outcome).increment();
     }
 
+    /** Notifiche push: sent, gone (iscrizione scaduta), failed. */
+    public static void push(String outcome) {
+        registry.counter("formaai.push", "outcome", outcome).increment();
+    }
+
+    /** Promemoria inviati per tipo: diary, workout, weigh, test. */
+    public static void reminder(String kind) {
+        registry.counter("formaai.reminders", "kind", kind).increment();
+    }
+
     /** Email di servizio: sent, not_configured, failed. */
     public static void mail(String outcome) {
         registry.counter("formaai.mail", "outcome", outcome).increment();

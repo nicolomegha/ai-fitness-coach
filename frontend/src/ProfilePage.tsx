@@ -2,6 +2,7 @@ import { LogOut, UserRound } from 'lucide-react';
 import type { Session } from './auth';
 import { PrivacySection } from './PrivacySection';
 import { ChangePasswordForm } from './AccountSecurity';
+import { AppSection } from './AppSection';
 import { ProfilePanel } from './ProfilePanel';
 import { TargetsCard } from './TargetsCard';
 
@@ -59,6 +60,7 @@ export function ProfilePage({
             <LogOut size={16} /> Esci
           </button>
         </section>
+        <AppSection session={session} onUnauthorized={onUnauthorized} />
         <PrivacySection
           session={session}
           onUnauthorized={onUnauthorized}

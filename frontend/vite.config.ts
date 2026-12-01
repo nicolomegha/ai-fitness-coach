@@ -1,10 +1,44 @@
 /// <reference types="vitest/config" />
 import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
+import { VitePWA } from 'vite-plugin-pwa';
+
+const api = { '/api': 'http://localhost:8080' };
 
 export default defineConfig({
-  plugins: [react()],
-  server: { proxy: { '/api': 'http://localhost:8080' } },
+  plugins: [
+    react(),
+    // App installabile (PWA): manifest, icone e service worker (sw/sw.ts) per uso offline e notifiche push.
+    VitePWA({
+      strategies: 'injectManifest',
+      srcDir: 'sw',
+      filename: 'sw.ts',
+      injectRegister: null, // registrazione in src/pwa.ts, solo nella build di produzione
+      manifest: {
+        name: 'FormaAI – Coach fitness',
+        short_name: 'FormaAI',
+        description: 'Allenamento, alimentazione e progressi, con un coach che conosce i tuoi dati.',
+        lang: 'it',
+        start_url: '/',
+        scope: '/',
+        display: 'standalone',
+        orientation: 'portrait',
+        background_color: '#09110e',
+        theme_color: '#09110e',
+        icons: [
+          { src: 'pwa-64x64.png', sizes: '64x64', type: 'image/png' },
+          { src: 'pwa-192x192.png', sizes: '192x192', type: 'image/png' },
+          { src: 'pwa-512x512.png', sizes: '512x512', type: 'image/png' },
+          { src: 'maskable-icon-512x512.png', sizes: '512x512', type: 'image/png', purpose: 'maskable' },
+        ],
+      },
+      injectManifest: { globPatterns: ['**/*.{js,css,html,svg,png,ico}'] },
+      devOptions: { enabled: false },
+    }),
+  ],
+  server: { proxy: api },
+  // "npm run preview" serve la build con il service worker: utile per provare installazione e notifiche.
+  preview: { proxy: api },
   test: {
     environment: 'jsdom',
     globals: true,

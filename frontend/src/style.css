@@ -445,3 +445,22 @@ footer .link-button.inline{color:inherit}
 .session-type{display:inline-block;margin-left:8px;font-size:11px;padding:2px 8px;border-radius:99px;background:#1c2d22;color:#b4f277;font-weight:600}
 @media(max-width:620px){.duration-choices{grid-template-columns:repeat(3,1fr)}}
 .card form.prefs-form label.choice,.card form.prefs-form label.activity-pick{margin:0}
+/* App e promemoria */
+.app-section h3{display:flex;align-items:center;gap:8px}.app-section h3 svg{color:#b4f277}
+.app-section h4{display:flex;align-items:center;gap:7px;margin:16px 0 6px;font-size:14px}.app-section h4 svg{color:#b4f277}
+.install-block .secondary.compact,.notifications-block .secondary.compact{width:auto;display:inline-flex;margin-top:4px}
+.install-ios strong{color:#e9f1ec}
+.reminders-form{display:grid;gap:8px;margin-top:10px}
+.reminders-form>.secondary.compact{justify-self:start}
+.reminder-row{border:1px solid #304338;border-radius:12px;padding:8px 12px;background:#0f1a14}
+.reminder-row.on{border-color:#4f6b57}
+.reminder-row .consent-check{margin:4px 0}
+.card form .reminder-row .consent-check label{margin:0}
+.reminder-when{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:6px 0 4px 30px}
+.reminder-when input[type=time]{width:auto;padding:8px 10px;color-scheme:dark}
+.reminder-when select{background:#0b1610;border:1px solid #34483b;border-radius:10px;color:#fff;padding:8px 10px;font:inherit}
+.weekday-picks{display:flex;flex-wrap:wrap;gap:4px}
+.weekday-picks button{border:1px solid #34483b;background:#0b1610;color:#9cb0a1;border-radius:8px;padding:6px 8px;font-size:12px;font-weight:700}
+.weekday-picks button[aria-pressed=true]{border-color:#b4f277;background:#1f3324;color:#e9f1ec}
+.offline-banner{margin:16px 0 0;background:#2a2410;border-color:#5b5a2a;color:#f0e7a4}
+@media(max-width:620px){.reminder-when{margin-left:0}}
