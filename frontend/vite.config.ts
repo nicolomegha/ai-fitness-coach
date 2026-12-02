@@ -5,7 +5,12 @@ import { VitePWA } from 'vite-plugin-pwa';
 
 const api = { '/api': 'http://localhost:8080' };
 
-export default defineConfig({
+// Build demo (npm run build:demo): sito statico in una sottocartella, es. GitHub Pages /formaai-demo/.
+export default defineConfig(({ mode }) => {
+  const demo = mode === 'demo';
+  const base = demo ? '/formaai-demo/' : '/';
+  return {
+  base,
   plugins: [
     react(),
     // App installabile (PWA): manifest, icone e service worker (sw/sw.ts) per uso offline e notifiche push.
@@ -15,12 +20,12 @@ export default defineConfig({
       filename: 'sw.ts',
       injectRegister: null, // registrazione in src/pwa.ts, solo nella build di produzione
       manifest: {
-        name: 'FormaAI – Coach fitness',
+        name: demo ? 'FormaAI – Demo' : 'FormaAI – Coach fitness',
         short_name: 'FormaAI',
         description: 'Allenamento, alimentazione e progressi, con un coach che conosce i tuoi dati.',
         lang: 'it',
-        start_url: '/',
-        scope: '/',
+        start_url: base,
+        scope: base,
         display: 'standalone',
         orientation: 'portrait',
         background_color: '#0d1322',
@@ -47,4 +52,5 @@ export default defineConfig({
     // I test in e2e/ sono di Playwright (npm run test:e2e).
     include: ['src/**/*.test.{ts,tsx}'],
   },
+};
 });

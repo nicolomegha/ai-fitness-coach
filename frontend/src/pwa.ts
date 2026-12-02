@@ -14,7 +14,7 @@ export function registerServiceWorker() {
     if (hadController) window.dispatchEvent(new Event(UPDATE_READY));
   });
   window.addEventListener('load', () => {
-    navigator.serviceWorker.register('/sw.js', { scope: '/' }).catch(() => {
+    navigator.serviceWorker.register(`${import.meta.env.BASE_URL}sw.js`, { scope: import.meta.env.BASE_URL }).catch(() => {
       // Senza service worker l'app funziona lo stesso, solo senza offline e notifiche.
     });
   });
