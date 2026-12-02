@@ -81,6 +81,20 @@ node scripts/seed-demo.mjs      # facoltativo: account demo con 8 settimane di d
 
 L'account demo è `demo@formaai.test`; la password è in `scripts/seed-demo.mjs` (vale solo in locale). Lo script non fa chiamate AI.
 
+## Demo statica (senza server)
+
+Una versione da far provare a chiunque, pubblicabile su un hosting statico gratuito: l'interfaccia vera con un finto backend dentro il browser e i dati dell'account demo. Il codice del server non serve e non viene pubblicato.
+
+```bash
+node scripts/seed-demo.mjs && node scripts/record-demo.mjs   # con il backend avviato: registra le risposte vere
+cd frontend && npm run build:demo                           # build in frontend/dist-demo
+```
+
+- Le letture vengono dalle risposte registrate (`frontend/src/demo/fixtures.json`); pasti, pesate, allenamenti e menu si modificano davvero in memoria e aggiornano i riepiloghi. Ricaricando si riparte da capo.
+- L'orologio della demo resta al giorno della registrazione, così settimana, check-in e anelli sono sempre coerenti.
+- Chat e stime da foto o testo rispondono con esempi dichiarati; i promemoria push non ci sono.
+- La build normale (`npm run build`) non contiene niente della demo.
+
 ---
 
 ## Documentazione tecnica

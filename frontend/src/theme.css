@@ -238,3 +238,9 @@ h1{letter-spacing:-1.5px}
 /* Caselle e scelte nel colore della sezione. */
 input[type=checkbox],input[type=radio]{accent-color:var(--accent)}
 .shopping input[type=checkbox]{width:20px;height:20px}
+
+/* Avviso della build demo */
+.demo-banner{display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px;margin:14px 0 0;padding:10px 14px;border-radius:var(--r-md);
+  background:var(--violet-wash);border:1px solid #4a4390;color:var(--ink-2);font-size:13.5px;line-height:1.45}
+.demo-banner strong{flex:none;padding:2px 9px;border-radius:99px;background:var(--violet);color:var(--on-accent);font-size:12px;font-weight:800}
+.demo-banner span{flex:1 1 220px}

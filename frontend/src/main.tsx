@@ -39,6 +39,25 @@ const VIEWS: { value: View; label: string; icon: React.ReactNode }[] = [
   { value: 'training', label: 'Allenamenti', icon: <Dumbbell size={17} aria-hidden="true" /> },
 ];
 
+/** Avviso della build demo: dati di esempio, modifiche solo in questa pagina. */
+function DemoBanner({ signedIn }: { signedIn: boolean }) {
+  return (
+    <div role="note" className="demo-banner">
+      <strong>Demo</strong>
+      <span>
+        {signedIn
+          ? 'Dati di esempio di Marco: prova pure tutto, ricaricando la pagina si riparte da capo.'
+          : 'Sei uscito dalla demo.'}
+      </span>
+      {!signedIn && (
+        <button type="button" className="link-button inline" onClick={() => window.location.reload()}>
+          Rientra nella demo
+        </button>
+      )}
+    </div>
+  );
+}
+
 function App() {
   const [session, setSession] = useState<Session | null>(() => loadSession());
   // Senza token nella scheda si prova a riprendere la sessione dal cookie di rinnovo (resta per 30 giorni).
@@ -238,6 +257,7 @@ function App() {
           <span className="tag">EARLY ACCESS · v0.1</span>
         )}
       </header>
+      {import.meta.env.MODE === 'demo' && <DemoBanner signedIn={session !== null} />}
       {updateReady && (
         <div role="status" className="status update-banner">
           È disponibile una nuova versione di FormaAI.{' '}
@@ -386,10 +406,15 @@ function clearLinkParams() {
 
 registerServiceWorker();
 
-createRoot(document.getElementById('root')!).render(
-  <React.StrictMode>
-    <ErrorBoundary>
-      <App />
-    </ErrorBoundary>
-  </React.StrictMode>,
-);
+async function start() {
+  // Build demo: finto backend nel browser e orologio fermo al giorno dei dati di esempio.
+  if (import.meta.env.MODE === 'demo') await import('./demo/setup');
+  createRoot(document.getElementById('root')!).render(
+    <React.StrictMode>
+      <ErrorBoundary>
+        <App />
+      </ErrorBoundary>
+    </React.StrictMode>,
+  );
+}
+void start();
