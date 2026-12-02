@@ -4,8 +4,8 @@
  */
 export function freezeClock(today: string) {
   const RealDate = Date;
-  // 14:30 a Roma (dicembre: UTC+1). Il diario di "oggi" ha colazione, spuntino e pranzo.
-  const start = RealDate.parse(`${today}T13:30:00Z`);
+  // 14:30 nell'ora locale di chi apre la demo: il diario di "oggi" ha già colazione, spuntino e pranzo.
+  const start = new RealDate(`${today}T14:30:00`).getTime();
   const realStart = RealDate.now();
   const now = () => start + (RealDate.now() - realStart);
 
