@@ -1,0 +1,4 @@
+# Script e configurazioni del server: sempre con a capo Linux, anche se il repository viene usato da Windows.
+*.sh text eol=lf
+deploy/Caddyfile text eol=lf
+*Dockerfile text eol=lf

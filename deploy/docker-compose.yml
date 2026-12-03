@@ -1,0 +1,59 @@
+# Produzione su un singolo server:  cd deploy && docker compose up -d --build
+# Configurazione e segreti in deploy/.env (vedi .env.example e README.md). Solo le porte 80 e 443 sono pubbliche.
+name: formaai
+
+services:
+  db:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: fitness
+      POSTGRES_USER: fitness
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Manca POSTGRES_PASSWORD in .env}
+    volumes:
+      - pg_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U fitness -d fitness"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    logging: &logs
+      driver: json-file
+      options: { max-size: "10m", max-file: "5" }
+
+  backend:
+    build: ../backend
+    restart: unless-stopped
+    depends_on:
+      db: { condition: service_healthy }
+    env_file: .env
+    environment:
+      DB_URL: jdbc:postgresql://db:5432/fitness
+      DB_PASSWORD: ${POSTGRES_PASSWORD}
+      FRONTEND_URL: https://${DOMAIN:?Manca DOMAIN in .env}
+      COOKIE_SECURE: "true"
+      # Dietro Caddy: l'IP vero dell'utente arriva in X-Forwarded-For (serve ai limiti per IP su accesso e registrazione).
+      SERVER_FORWARD_HEADERS_STRATEGY: native
+    mem_limit: 1g
+    logging: *logs
+
+  web:
+    build: ../frontend
+    restart: unless-stopped
+    depends_on: [backend]
+    environment:
+      DOMAIN: ${DOMAIN}
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    logging: *logs
+
+volumes:
+  pg_data:
+  caddy_data:
+  caddy_config:

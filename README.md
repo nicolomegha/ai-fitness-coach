@@ -99,7 +99,7 @@ cd frontend && npm run build:demo                           # build in frontend/
 
 ## Documentazione tecnica
 
-Stato del progetto: prototipo funzionante, non ancora in produzione (manca l'hosting con HTTPS e la revisione legale dell'informativa privacy).
+Stato del progetto: prototipo funzionante, non ancora in produzione. Per pubblicarlo su un server con HTTPS c'è la guida [`deploy/README.md`](deploy/README.md) (Docker, Caddy, backup); prima di aprire agli utenti serve la revisione legale dell'informativa privacy.
 
 ### API e funzioni
 **Backend** (Spring Boot 3.4, Java 21, PostgreSQL + Flyway, autenticazione JWT Bearer stateless):
