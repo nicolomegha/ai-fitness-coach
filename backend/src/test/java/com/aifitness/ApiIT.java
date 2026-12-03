@@ -96,7 +96,7 @@ class ApiIT {
     void migrationsProduceExpectedSchema() {
         List<String> versions = jdbc.queryForList(
             "select version from flyway_schema_history where success order by installed_rank", String.class);
-        assertEquals(List.of("1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12", "13", "14", "15"), versions);
+        assertEquals(List.of("1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12", "13", "14", "15", "16"), versions);
 
         List<String> tables = jdbc.queryForList(
             "select table_name from information_schema.tables where table_schema = 'public' "
@@ -366,6 +366,29 @@ class ApiIT {
         // Il piano di un altro utente non si può usare.
         String other = newUserToken();
         assertEquals(400, call(HttpMethod.POST, "/api/v1/training/workouts", w, other).getStatusCode().value());
+    }
+
+    @Test
+    void importedGymPlanBecomesTheActivePlanWithoutAi() throws Exception {
+        String token = newUserToken();
+        Map<String, Object> plan = Map.of("title", "Scheda della palestra", "sessions", List.of(
+            Map.of("name", "Giorno A", "exercises", List.of(
+                Map.of("exerciseKey", "bench-press", "name", "Panca piana", "sets", 4, "reps", "8-10", "restSec", 90),
+                Map.of("name", "Croci ai cavi alti", "sets", 3, "reps", "12/10/8", "restSec", 60)))));
+        ResponseEntity<String> saved = call(HttpMethod.POST, "/api/v1/training/plan/import", plan, token);
+        assertEquals(201, saved.getStatusCode().value());
+        JsonNode state = body(saved).get("plan");
+        assertEquals("IMPORT", state.get("source").asText());
+        assertEquals("bench-press", state.get("content").get("sessions").get(0).get("exercises").get(0).get("exerciseKey").asText());
+
+        // La sessione si apre in modalità allenamento come quelle dei piani generati.
+        JsonNode prep = body(call(HttpMethod.GET, "/api/v1/training/plan/sessions/1", null, token));
+        assertEquals(2, prep.get("exercises").size());
+
+        // Una scheda senza esercizi non si salva; leggere con l'AI senza chiave Groq non è possibile.
+        assertEquals(422, call(HttpMethod.POST, "/api/v1/training/plan/import", Map.of("sessions", List.of()), token).getStatusCode().value());
+        int read = call(HttpMethod.POST, "/api/v1/training/plan/import/read", Map.of("text", "Giorno A: panca 4x10"), token).getStatusCode().value();
+        assertTrue(read == 403 || read == 503, "status " + read);
     }
 
     // ---------------------------------------------------------------- coach con tutti i dati
