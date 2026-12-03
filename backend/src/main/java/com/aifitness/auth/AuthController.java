@@ -50,11 +50,14 @@ public class AuthController {
     private final AttemptLimiter limiter;
     private final RefreshCookie cookie;
     private final int registrationsPerIpHour;
+    private final boolean registrationOpen;
 
     public AuthController(UserRepository users, PasswordEncoder encoder, AuthService authService,
                           SessionService sessions, AccountSecurityService security, ConsentService consents,
                           AttemptLimiter limiter, RefreshCookie cookie,
-                          @Value("${app.auth.registrations-per-ip-hour:30}") int registrationsPerIpHour) {
+                          @Value("${app.auth.registrations-per-ip-hour:30}") int registrationsPerIpHour,
+                          @Value("${app.auth.registration-open:true}") boolean registrationOpen) {
+        this.registrationOpen = registrationOpen;
         this.users = users;
         this.encoder = encoder;
         this.authService = authService;
@@ -97,6 +100,10 @@ public class AuthController {
     @Transactional
     @PostMapping("/register")
     public ResponseEntity<?> register(@Valid @RequestBody RegisterRequest req, HttpServletRequest http) {
+        // Istanza personale: dopo aver creato il proprio account si chiudono le iscrizioni (REGISTRATION_OPEN=false).
+        if (!registrationOpen) {
+            return ResponseEntity.status(HttpStatus.FORBIDDEN).body(Map.of("error", "REGISTRATION_CLOSED"));
+        }
         String ipKey = "register:ip:" + http.getRemoteAddr();
         check(ipKey, registrationsPerIpHour, HOUR);
         limiter.record(ipKey, HOUR);

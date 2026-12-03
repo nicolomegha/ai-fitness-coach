@@ -195,6 +195,7 @@ function errorMessage(mode: Mode, { status, code, retryAfterSeconds }: ReturnTyp
     if (status === 400) return 'Inserisci un indirizzo email valido.';
     return 'Invio non riuscito. Riprova tra poco.';
   }
+  if (code === 'REGISTRATION_CLOSED') return 'Le iscrizioni a questa app sono chiuse. Se hai già un account, accedi.';
   if (status === 409) return 'Questa email è già registrata. Prova ad accedere.';
   if (status === 400) return 'Dati non validi: usa una email corretta e una password di almeno 12 caratteri.';
   return 'Registrazione non riuscita. Riprova tra poco.';

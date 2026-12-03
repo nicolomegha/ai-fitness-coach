@@ -82,6 +82,9 @@ docker compose logs -f backend
 Apri `https://DOMAIN`: il certificato HTTPS arriva da solo al primo accesso. Le migrazioni del database partono
 all'avvio del backend.
 
+**Solo per te:** registra il tuo account e conferma l'email, poi in `.env` metti `REGISTRATION_OPEN=false` e
+riavvia il backend con `docker compose up -d backend`. Da quel momento nessuno può più iscriversi; tu accedi come sempre.
+
 ## 5. Aggiornare l'app
 
 ```bash

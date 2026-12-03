@@ -81,6 +81,20 @@ describe('AuthPanel', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent('già registrata');
   });
 
+  it('spiega che le iscrizioni sono chiuse (app per uso personale)', async () => {
+    vi.mocked(register).mockRejectedValue(httpError(403, { error: 'REGISTRATION_CLOSED' }));
+    render(<AuthPanel onLogin={vi.fn()} />);
+    const user = userEvent.setup();
+
+    await user.click(screen.getByRole('tab', { name: 'Registrati' }));
+    await user.type(screen.getByLabelText('Indirizzo email'), 'nuovo@example.test');
+    await user.type(screen.getByLabelText('Password'), 'UnaPasswordLunga123!');
+    await user.click(screen.getByRole('checkbox', { name: /dati relativi alla salute/ }));
+    await user.click(screen.getByRole('button', { name: /Crea account/ }));
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('iscrizioni a questa app sono chiuse');
+  });
+
   it('senza il consenso ai dati sulla salute non si può creare l\'account', async () => {
     render(<AuthPanel onLogin={vi.fn()} />);
     const user = userEvent.setup();

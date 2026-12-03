@@ -83,6 +83,8 @@ app:
     # Cookie di rinnovo solo su HTTPS; i browser lo accettano anche su http://localhost
     cookie-secure: ${COOKIE_SECURE:true}
     registrations-per-ip-hour: ${REGISTRATIONS_PER_IP_HOUR:30}
+    # false: nessuna nuova iscrizione (es. app per uso personale, dopo aver creato il proprio account)
+    registration-open: ${REGISTRATION_OPEN:true}
   # Notifiche push (promemoria). Chiavi VAPID: vedi README; senza, i promemoria sono disattivati.
   push:
     vapid-public-key: ${VAPID_PUBLIC_KEY:}
