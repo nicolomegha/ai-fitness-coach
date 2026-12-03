@@ -27,6 +27,7 @@ import org.springframework.web.bind.annotation.RestController;
 
 import com.aifitness.chat.ChatModel;
 import com.aifitness.chat.DailyQuota;
+import com.aifitness.chat.JpegImage;
 import com.aifitness.training.TrainingDtos.PlanState;
 import com.aifitness.training.TrainingDtos.ProgressResponse;
 import com.aifitness.training.TrainingDtos.SummaryResponse;
@@ -35,6 +36,8 @@ import com.aifitness.training.TrainingDtos.WorkoutRequest;
 import com.aifitness.training.TrainingDtos.WorkoutResponse;
 
 import jakarta.validation.Valid;
+import jakarta.validation.constraints.AssertTrue;
+import jakarta.validation.constraints.Size;
 
 /** Diario allenamenti e piano settimanale dell'utente autenticato. */
 @RestController
@@ -50,9 +53,12 @@ public class TrainingController {
 
     private final TrainingPreferencesService preferences;
     private final SessionPrepService prep;
+    private final PlanImportService imports;
 
     public TrainingController(TrainingService service, PlanService plans, ExerciseCatalog catalog,
-                              TrainingPreferencesService preferences, SessionPrepService prep) {
+                              TrainingPreferencesService preferences, SessionPrepService prep,
+                              PlanImportService imports) {
+        this.imports = imports;
         this.preferences = preferences;
         this.prep = prep;
         this.service = service;
@@ -124,6 +130,56 @@ public class TrainingController {
     public SessionPrepService.SessionPrep session(@AuthenticationPrincipal Jwt jwt, @org.springframework.web.bind.annotation.PathVariable int day,
                                                   @RequestParam(required = false) UUID planId) {
         return prep.prepare(userId(jwt), planId, day);
+    }
+
+    /**
+     * Legge con l'AI una scheda già pronta (foto JPEG o testo incollato) e restituisce la bozza da controllare.
+     * Non salva nulla; la foto va a Groq (con il consenso AI) e non viene conservata.
+     */
+    @PostMapping("/plan/import/read")
+    public PlanImportService.ReadResult readImport(@AuthenticationPrincipal Jwt jwt, @Valid @RequestBody ImportReadRequest request) {
+        String image = request.image() == null || request.image().isBlank() ? null : JpegImage.base64(request.image());
+        return imports.read(userId(jwt), image, request.text());
+    }
+
+    /** Salva la scheda (controllata dall'utente o scritta a mano) come piano attivo. */
+    @PostMapping("/plan/import")
+    public ResponseEntity<PlanState> saveImport(@AuthenticationPrincipal Jwt jwt, @RequestBody PlanContent plan) {
+        imports.save(userId(jwt), plan);
+        return ResponseEntity.status(HttpStatus.CREATED).body(plans.state(userId(jwt)));
+    }
+
+    /** Foto della scheda (con una nota facoltativa) oppure il testo della scheda. */
+    public record ImportReadRequest(@Size(max = JpegImage.MAX_BASE64) String image, @Size(max = 6000) String text) {
+        @AssertTrue(message = "a photo or at least 10 characters of text")
+        public boolean isPresent() {
+            return (image != null && !image.isBlank()) || (text != null && text.trim().length() >= 10);
+        }
+    }
+
+    @ExceptionHandler(PlanImportService.EmptyImportException.class)
+    ResponseEntity<Map<String, Object>> emptyImport() {
+        return ResponseEntity.unprocessableEntity().body(Map.of("error", "PLAN_IMPORT_EMPTY"));
+    }
+
+    @ExceptionHandler(PlanImportService.ImportLimitException.class)
+    ResponseEntity<Map<String, Object>> importLimit(PlanImportService.ImportLimitException e) {
+        return tooMany("IMPORT_DAILY_LIMIT", e.retryAfterSeconds());
+    }
+
+    @ExceptionHandler(JpegImage.InvalidImageException.class)
+    ResponseEntity<Map<String, Object>> invalidImage() {
+        return ResponseEntity.badRequest().body(Map.of("error", "INVALID_IMAGE"));
+    }
+
+    @ExceptionHandler(ChatModel.ConsentRequiredException.class)
+    ResponseEntity<Map<String, Object>> aiConsentRequired() {
+        return ResponseEntity.status(HttpStatus.FORBIDDEN).body(Map.of("error", "AI_CONSENT_REQUIRED"));
+    }
+
+    @ExceptionHandler(ChatModel.NotConfiguredException.class)
+    ResponseEntity<Map<String, Object>> aiNotConfigured() {
+        return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE).body(Map.of("error", "AI_NOT_CONFIGURED"));
     }
 
     @ExceptionHandler(SessionPrepService.PlanNotFoundException.class)

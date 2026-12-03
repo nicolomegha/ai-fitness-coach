@@ -244,3 +244,32 @@ input[type=checkbox],input[type=radio]{accent-color:var(--accent)}
   background:var(--violet-wash);border:1px solid #4a4390;color:var(--ink-2);font-size:13.5px;line-height:1.45}
 .demo-banner strong{flex:none;padding:2px 9px;border-radius:99px;background:var(--violet);color:var(--on-accent);font-size:12px;font-weight:800}
 .demo-banner span{flex:1 1 220px}
+
+/* Scheda della palestra: caricamento e controllo */
+.plan-import{margin-top:4px}
+.plan-import-head{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.plan-import-head h4{margin:0;font:800 17px/1.2 var(--display);font-stretch:112%;color:var(--ink)}
+.plan-import>.muted{margin:8px 0 4px;font-size:14px;line-height:1.55}
+.plan-import textarea{width:100%;background:var(--night);border:1px solid var(--seam);border-radius:10px;color:var(--ink);padding:12px 14px;font:inherit;font-size:16px;resize:vertical}
+.plan-import textarea:focus{outline:none;border-color:var(--accent)}
+.plan-import input{background:var(--night);font-size:16px;padding:11px 12px}
+.import-session{margin-top:18px;padding:12px;border:1px solid var(--seam);border-radius:12px;background:var(--hull)}
+.import-session legend{float:left;width:100%;margin:0 0 4px;font-weight:800;color:var(--accent)}
+.import-session legend+*{clear:both}
+.import-session .field-row label{margin-top:6px}
+.import-exercises{list-style:none;margin:14px 0 0;padding:0;display:grid;gap:10px}
+.import-exercise{padding:8px;border-radius:10px;background:var(--well);border:1px solid var(--seam);display:grid;gap:8px}
+.import-exercise-name{display:flex;gap:6px;align-items:center}
+.import-exercise-name input{flex:1;font-weight:700}
+.import-exercise-values{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.import-exercise-values label{margin:0;font-size:12px;font-weight:600;color:var(--ink-soft);display:grid;gap:4px;align-content:end}
+.import-exercise-values input{text-align:center;padding:9px 6px}
+.import-exercise-notes{font-size:14px!important;padding:9px 12px!important}
+.import-exercise .muted-note{font-size:12px}
+.import-session-actions{display:flex;justify-content:space-between;gap:10px;margin-top:8px}
+.link-button.danger{color:#ffb4a4}
+.link-button:disabled{opacity:.5;cursor:default}
+@media (max-width:560px){.import-session .field-row{grid-template-columns:1fr;gap:0}}
+.plan-import .photo-pick{margin-top:12px}
+.import-exercise-name input{padding:10px 12px}
+.import-exercise-name input::-webkit-calendar-picker-indicator{display:none!important}

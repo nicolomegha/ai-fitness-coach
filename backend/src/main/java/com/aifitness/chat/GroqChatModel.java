@@ -89,6 +89,11 @@ public class GroqChatModel implements ChatModel {
 
     @Override
     public String replyJsonWithImage(String system, String text, String jpegBase64) {
+        return replyJsonWithImage(system, text, jpegBase64, MAX_JSON_COMPLETION_TOKENS);
+    }
+
+    @Override
+    public String replyJsonWithImage(String system, String text, String jpegBase64, int maxCompletionTokens) {
         // Solo JPEG: con il PNG il modello vede un'immagine vuota (verificato), l'app converte sempre le foto.
         List<Map<String, Object>> content = List.of(
             Map.of("type", "text", "text", text),
@@ -98,7 +103,7 @@ public class GroqChatModel implements ChatModel {
             "messages", List.of(
                 Map.of("role", "system", "content", system),
                 Map.of("role", "user", "content", content)),
-            "max_completion_tokens", MAX_JSON_COMPLETION_TOKENS,
+            "max_completion_tokens", maxCompletionTokens,
             "response_format", Map.of("type", "json_object"))));
     }
 

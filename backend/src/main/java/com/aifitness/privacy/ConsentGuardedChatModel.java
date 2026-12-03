@@ -53,6 +53,11 @@ public class ConsentGuardedChatModel implements ChatModel {
         return call("vision", () -> delegate.replyJsonWithImage(system, text, jpegBase64));
     }
 
+    @Override
+    public String replyJsonWithImage(String system, String text, String jpegBase64, int maxCompletionTokens) {
+        return call("vision", () -> delegate.replyJsonWithImage(system, text, jpegBase64, maxCompletionTokens));
+    }
+
     /** Controlla il consenso, poi chiama il modello registrando esito e durata (metrica formaai.ai.requests). */
     private String call(String kind, java.util.function.Supplier<String> request) {
         long start = System.nanoTime();

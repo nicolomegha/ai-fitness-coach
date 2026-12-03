@@ -127,7 +127,8 @@ export function possibleWith(type: ActivityType, equipment: Equipment[]): boolea
 export type Plan = {
   id: string;
   createdAt: string;
-  source: 'AI' | 'RULES';
+  /** IMPORT: scheda caricata dall'utente (es. quella della sua palestra). */
+  source: 'AI' | 'RULES' | 'IMPORT';
   model: string;
   content: { title: string; summary: string; sessions: PlanSession[]; tips: string[] };
 };
@@ -190,6 +191,20 @@ export async function generatePlan(token: string): Promise<PlanState> {
   return data;
 }
 
+export type PlanContent = Plan['content'];
+
+/** L'AI trascrive la scheda da una foto JPEG (base64) o da un testo: restituisce una bozza da controllare, non salvata. */
+export async function readPlanImport(token: string, input: { image?: string; text?: string }): Promise<{ draft: PlanContent; remainingToday: number }> {
+  const { data } = await api.post<{ draft: PlanContent; remainingToday: number }>('/training/plan/import/read', input, { ...bearer(token), timeout: 90_000 });
+  return data;
+}
+
+/** Salva la scheda controllata come piano attivo. */
+export async function saveImportedPlan(token: string, content: PlanContent): Promise<PlanState> {
+  const { data } = await api.post<PlanState>('/training/plan/import', content, bearer(token));
+  return data;
+}
+
 export async function fetchPreferences(token: string): Promise<TrainingPreferences> {
   const { data } = await api.get<TrainingPreferences>('/training/preferences', bearer(token));
   return data;
@@ -221,6 +236,14 @@ export function trainingErrorText(err: unknown): string {
       return `L'AI è molto richiesta in questo momento. Riprova tra ${Math.max(1, retryAfterSeconds ?? 60)} secondi.`;
     case 'AI_UNAVAILABLE':
       return 'L\'AI non è riuscita a preparare il piano. Riprova tra poco.';
+    case 'PLAN_IMPORT_EMPTY':
+      return 'Non trovo una scheda di allenamento. Prova con una foto più nitida e dritta, oppure incolla il testo.';
+    case 'IMPORT_DAILY_LIMIT':
+      return `Hai letto tutte le schede con l'AI di oggi. Riprova tra ${Math.max(1, Math.round((retryAfterSeconds ?? 3600) / 3600))} ore, oppure scrivila a mano.`;
+    case 'INVALID_IMAGE':
+      return 'Non riesco ad aprire questa immagine. Prova con un\'altra foto o con uno screenshot.';
+    case 'AI_NOT_CONFIGURED':
+      return 'La lettura con l\'AI non è attiva su questo server: puoi scrivere la scheda a mano.';
     case 'FUTURE_DATE':
       return 'Non puoi registrare allenamenti in una data futura.';
     case 'INVALID_PLAN':

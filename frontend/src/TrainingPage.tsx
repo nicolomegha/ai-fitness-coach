@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
-import { CheckCircle2, Circle, ClipboardList, Dumbbell, Lightbulb, Play, Plus, RefreshCw, Trash2, TrendingUp } from 'lucide-react';
+import { CheckCircle2, Circle, ClipboardList, Dumbbell, Lightbulb, Play, Plus, RefreshCw, Trash2, TrendingUp, Upload } from 'lucide-react';
 import { statusOf, type Session } from './auth';
 import { addDays, dayLabel, fmt, fmt1, isoDate } from './nutrition';
 import { WeightChart } from './WeightChart';
 import { WorkoutForm } from './WorkoutForm';
+import { PlanImport } from './PlanImport';
 import { PreferencesForm, PreferencesSummary } from './TrainingPreferences';
 import { WorkoutSession } from './WorkoutSession';
 import { clearLiveSession, fetchSessionPrep, loadLiveSession, startSession, type LiveSession } from './liveSession';
@@ -209,6 +210,7 @@ export function TrainingPage({ session, onUnauthorized, children, dataVersion = 
         <PlanCard
           session={session}
           state={plan}
+          catalog={catalog}
           prefs={prefs}
           onPrefsSaved={setPrefs}
           onGenerated={p => setPlan(p)}
@@ -303,6 +305,7 @@ function WeekCard({ state, onStart }: { state: PlanState | null; onStart: (p: { 
 function PlanCard({
   session,
   state,
+  catalog,
   prefs,
   onPrefsSaved,
   onGenerated,
@@ -311,6 +314,7 @@ function PlanCard({
 }: {
   session: Session;
   state: PlanState | null;
+  catalog: Exercise[];
   prefs: TrainingPreferences | null;
   onPrefsSaved: (p: TrainingPreferences) => void;
   onGenerated: (s: PlanState) => void;
@@ -320,9 +324,11 @@ function PlanCard({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [editing, setEditing] = useState(false);
+  const [importing, setImporting] = useState(false);
   const plan = state?.plan ?? null;
+  const imported = plan?.source === 'IMPORT';
   // Prima volta: senza piano e senza scelte salvate, si parte dalla scelta del tipo di allenamento.
-  const showForm = prefs !== null && (editing || (!plan && !prefs.saved));
+  const showForm = prefs !== null && !importing && (editing || (!plan && !prefs.saved));
 
   async function generate() {
     setBusy(true);
@@ -345,20 +351,33 @@ function PlanCard({
         </h3>
         {plan && (
           <span className="card-sub">
-            <span className="coach-badge">{plan.source === 'AI' ? 'AI' : 'Automatico'}</span>
+            <span className="coach-badge">{plan.source === 'AI' ? 'AI' : imported ? 'La tua scheda' : 'Automatico'}</span>
             {new Date(plan.createdAt).toLocaleDateString('it-IT', { day: 'numeric', month: 'short' })}
           </span>
         )}
       </div>
 
-      {!plan && state && (
+      {importing && (
+        <PlanImport
+          session={session}
+          catalog={catalog}
+          onCancel={() => setImporting(false)}
+          onUnauthorized={onUnauthorized}
+          onSaved={s => {
+            setImporting(false);
+            onGenerated(s);
+          }}
+        />
+      )}
+
+      {!plan && state && !importing && (
         <p className="coach-intro muted">
           Un piano settimanale su misura: scegli che allenamento vuoi fare (anche più tipi insieme), con quale attrezzatura e
           per quanto tempo. Tiene conto di obiettivo ed esperienza del profilo e degli allenamenti che registri.
         </p>
       )}
 
-      {prefs && !showForm && !busy && <PreferencesSummary prefs={prefs} onEdit={() => setEditing(true)} />}
+      {prefs && !showForm && !busy && !importing && !imported && <PreferencesSummary prefs={prefs} onEdit={() => setEditing(true)} />}
       {showForm && !busy && (
         <PreferencesForm
           session={session}
@@ -379,7 +398,7 @@ function PlanCard({
         </div>
       )}
 
-      {plan && !busy && (
+      {plan && !busy && !importing && (
         <>
           <p className="coach-summary">{plan.content.title}</p>
           {plan.content.summary && <p className="muted">{plan.content.summary}</p>}
@@ -452,19 +471,28 @@ function PlanCard({
           {error}
         </div>
       )}
-      <div className="coach-actions">
-        {!showForm && (
-          <button type="button" className="secondary compact" onClick={() => void generate()} disabled={busy || !state}>
-            <RefreshCw size={15} /> {plan ? 'Nuovo piano' : 'Crea il mio piano'}
+      {!importing && (
+        <div className="coach-actions">
+          {!showForm && (
+            <button type="button" className="secondary compact" onClick={() => void generate()} disabled={busy || !state}>
+              <RefreshCw size={15} /> {plan ? 'Nuovo piano' : 'Crea il mio piano'}
+            </button>
+          )}
+          <button type="button" className="link-button" onClick={() => setImporting(true)} disabled={busy || !state}>
+            <Upload size={15} aria-hidden="true" /> {imported ? 'Carica un\'altra scheda' : 'Hai già una scheda? Caricala'}
           </button>
-        )}
-      </div>
-      <p className="coach-disclaimer">
-        {plan?.source === 'AI'
-          ? 'Piano generato dall\'AI (Groq) dai tuoi dati: è un suggerimento, non sostituisce un professionista.'
-          : 'Piano costruito con regole di allenamento standard; con la chiave Groq attiva lo prepara l\'AI.'}{' '}
-        In caso di dolore o problemi di salute chiedi a un medico.
-      </p>
+        </div>
+      )}
+      {!importing && (
+        <p className="coach-disclaimer">
+          {plan?.source === 'AI'
+            ? 'Piano generato dall\'AI (Groq) dai tuoi dati: è un suggerimento, non sostituisce un professionista.'
+            : imported
+              ? 'Scheda caricata da te: FormaAI tiene traccia di carichi e progressi mentre la segui.'
+              : 'Piano costruito con regole di allenamento standard; con la chiave Groq attiva lo prepara l\'AI.'}{' '}
+          In caso di dolore o problemi di salute chiedi a un medico.
+        </p>
+      )}
     </section>
   );
 }

@@ -16,7 +16,9 @@ const f: Json = structuredClone(fixtures);
 // Nella demo le funzioni AI (simulate) sono già consentite: nessuna richiesta di consenso.
 f.consents.ai = { ...f.consents.ai, granted: true };
 const TODAY: string = f.today;
-const PLAN_ID: string | undefined = f.trainingPlan.plan?.id;
+const RECORDED_PLAN_ID: string | undefined = f.trainingPlan.plan?.id;
+/** Piano attivo: quello registrato, oppure una scheda caricata durante la visita. */
+const planId = (): string | undefined => f.trainingPlan.plan?.id;
 
 // ------------------------------------------------------------------ utilità
 
@@ -105,7 +107,7 @@ function addEntry(input: Json) {
 function weekState() {
   const { weekStart, weekEnd } = f.trainingPlan;
   const inWeek = f.workouts.filter((w: Json) => w.performedOn >= weekStart && w.performedOn <= weekEnd);
-  const completed = [...new Set<number>(inWeek.filter((w: Json) => w.planId && w.planId === PLAN_ID && w.planDay).map((w: Json) => w.planDay))].sort();
+  const completed = [...new Set<number>(inWeek.filter((w: Json) => w.planId && w.planId === planId() && w.planDay).map((w: Json) => w.planDay))].sort();
   return { sessionsThisWeek: inWeek.length, completedPlanDays: completed };
 }
 
@@ -144,7 +146,7 @@ function refreshOverview() {
   const sessions = f.trainingPlan.plan?.content.sessions ?? [];
   const next = sessions.find((s: Json) => !week.completedPlanDays.includes(s.day));
   o.week.next = next
-    ? { planId: PLAN_ID, day: next.day, name: next.name, focus: next.focus, exercises: next.exercises.length }
+    ? { planId: planId(), day: next.day, name: next.name, focus: next.focus, exercises: next.exercises.length }
     : null;
 }
 
@@ -287,6 +289,75 @@ function estimate(description: string) {
   const items = (unique.length ? unique.slice(0, 5) : f.baseFoods.filter((b: Json) => /^Pasta di semola \(cotta\)|^Passata/.test(b.name)))
     .map((b: Json) => portion(b, b.servingGrams ?? 100));
   return { items, remainingToday: 19 };
+}
+
+// ------------------------------------------------------------------ scheda della palestra
+
+/** Lettura simulata: qualunque foto o testo diventa la stessa scheda di esempio, da controllare e salvare. */
+function importDraft() {
+  const ex = (key: string, sets: number, reps: string, restSec: number, notes: string | null = null) => {
+    const e = f.exercises.find((x: Json) => x.key === key);
+    return { exerciseKey: key, name: e?.name ?? key, sets, reps, restSec, notes };
+  };
+  return {
+    remainingToday: 9,
+    draft: {
+      title: 'Scheda della palestra (esempio)',
+      summary: 'Nella demo la lettura è simulata: qualunque foto o testo diventa questa scheda.',
+      tips: [],
+      sessions: [
+        { day: 1, name: 'Giorno A', focus: 'Petto e tricipiti', type: 'GYM', minutes: null, exercises: [
+          ex('bench-press', 4, '8-10', 90), ex('incline-dumbbell-press', 3, '10', 75), ex('chest-fly', 3, '12', 60),
+          ex('triceps-pushdown', 3, '12/10/8', 60, 'Superserie con le croci'),
+        ] },
+        { day: 2, name: 'Giorno B', focus: 'Schiena e bicipiti', type: 'GYM', minutes: null, exercises: [
+          ex('lat-pulldown', 4, '10', 90), ex('seated-cable-row', 3, '10-12', 75), ex('barbell-curl', 3, '10', 60),
+          { exerciseKey: null, name: 'Curl concentrato', sets: 3, reps: '12', restSec: 45, notes: null },
+        ] },
+        { day: 3, name: 'Giorno C', focus: 'Gambe e spalle', type: 'GYM', minutes: null, exercises: [
+          ex('squat', 5, '5', 120), ex('leg-press', 3, '12', 90), ex('leg-curl', 3, '12', 60), ex('lateral-raise', 3, '15', 45),
+        ] },
+      ],
+    },
+  };
+}
+
+function saveImport(content: Json) {
+  const sessions = (content.sessions ?? [])
+    .map((s: Json) => ({ ...s, exercises: (s.exercises ?? []).filter((e: Json) => String(e.name ?? '').trim()) }))
+    .filter((s: Json) => s.exercises.length)
+    .slice(0, 7)
+    .map((s: Json, i: number) => ({ ...s, day: i + 1, type: 'GYM', minutes: null }));
+  if (!sessions.length) fail(422, 'PLAN_IMPORT_EMPTY');
+  f.trainingPlan.plan = {
+    id: uuid(), createdAt: nowIso(), source: 'IMPORT', model: 'scheda',
+    content: { title: content.title || 'La mia scheda', summary: content.summary ?? '', tips: content.tips ?? [], sessions },
+  };
+  refreshOverview();
+  return f.trainingPlan;
+}
+
+/** Sessione pronta per la modalità allenamento: registrata per il piano di esempio, calcolata per una scheda caricata. */
+function sessionPrep(day: string, requestedPlan?: string) {
+  const id = requestedPlan ?? planId();
+  if (id === RECORDED_PLAN_ID) return f.sessions[day] ?? fail(404, 'PLAN_NOT_FOUND');
+  const plan = f.trainingPlan.plan;
+  const s = plan?.id === id ? plan.content.sessions.find((x: Json) => String(x.day) === day) : null;
+  if (!s) fail(404, 'PLAN_NOT_FOUND');
+  const recent = [...f.workouts].sort((a: Json, b: Json) => b.performedOn.localeCompare(a.performedOn));
+  return {
+    planId: id, day: s.day, name: s.name, sessionType: 'GYM', minutes: null,
+    exercises: s.exercises.map((e: Json) => {
+      const w = e.exerciseKey ? recent.find((x: Json) => x.exercises.some((y: Json) => y.exerciseKey === e.exerciseKey)) : null;
+      const sets = w?.exercises.find((y: Json) => y.exerciseKey === e.exerciseKey)?.sets;
+      return {
+        ...e,
+        type: f.exercises.find((x: Json) => x.key === e.exerciseKey)?.type ?? 'STRENGTH',
+        last: w && sets ? { date: w.performedOn, sets } : null,
+        suggestion: null,
+      };
+    }),
+  };
 }
 
 function photoEstimate() {
@@ -444,8 +515,15 @@ const routes: [string, RegExp, Handler][] = [
   ['GET', /^\/training\/summary$/, ({ params }) => f.summary[params.weeks] ?? f.summary[8]],
   ['GET', /^\/training\/progress$/, ({ params }) => f.progress[params.exercise] ?? fail(404)],
   ['GET', /^\/training\/plan$/, () => f.trainingPlan],
-  ['POST', /^\/training\/plan$/, () => f.trainingPlan],
-  ['GET', /^\/training\/plan\/sessions\/(\d+)$/, (_, m) => f.sessions[m[1]] ?? fail(404)],
+  // "Nuovo piano" riporta il piano di esempio registrato (anche dopo aver caricato una scheda).
+  ['POST', /^\/training\/plan$/, () => {
+    f.trainingPlan.plan = structuredClone(fixtures.trainingPlan.plan);
+    refreshOverview();
+    return f.trainingPlan;
+  }],
+  ['GET', /^\/training\/plan\/sessions\/(\d+)$/, ({ params }, m) => sessionPrep(m[1], params.planId)],
+  ['POST', /^\/training\/plan\/import\/read$/, () => importDraft()],
+  ['POST', /^\/training\/plan\/import$/, ({ body }) => saveImport(body)],
   ['GET', /^\/training\/preferences$/, () => f.trainingPreferences],
   ['PUT', /^\/training\/preferences$/, ({ body }) => (f.trainingPreferences = { ...f.trainingPreferences, ...body })],
 
@@ -481,7 +559,7 @@ function parse(config: InternalAxiosRequestConfig): Req {
 export const demoAdapter: AxiosAdapter = async config => {
   const req = parse(config);
   // Un attimo di attesa, come una rete vera: gli stati di caricamento restano visibili.
-  await new Promise(r => setTimeout(r, req.path.startsWith('/coach/chat') || req.path.includes('estimate') ? 900 : 120));
+  await new Promise(r => setTimeout(r, req.path.startsWith('/coach/chat') || /estimate|import\/read/.test(req.path) ? 900 : 120));
 
   let status = 200;
   let data: Json = null;
@@ -493,7 +571,7 @@ export const demoAdapter: AxiosAdapter = async config => {
     }
     data = route![2](req, req.path.match(route![1])!);
     if (data === null || data === undefined) status = req.method === 'POST' && /forgot/.test(req.path) ? 202 : 204;
-    else if (req.method === 'POST' && /\/(entries|measurements|workouts)$/.test(req.path)) status = 201;
+    else if (req.method === 'POST' && /\/(entries|measurements|workouts|import)$/.test(req.path)) status = 201;
     // Copia: l'app non deve poter modificare lo stato della demo per riferimento.
     if (data !== null && !(data instanceof Blob)) data = structuredClone(data);
   } catch (err) {

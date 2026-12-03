@@ -32,6 +32,11 @@ public interface ChatModel {
         throw new NotConfiguredException();
     }
 
+    /** Come {@link #replyJsonWithImage(String, String, String)}, con un limite di token di risposta diverso. */
+    default String replyJsonWithImage(String system, String text, String jpegBase64, int maxCompletionTokens) {
+        return replyJsonWithImage(system, text, jpegBase64);
+    }
+
     /** Manca la chiave API: la chat non è attiva su questo server. */
     class NotConfiguredException extends RuntimeException {
         public NotConfiguredException() {

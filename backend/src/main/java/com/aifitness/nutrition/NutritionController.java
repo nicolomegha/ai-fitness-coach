@@ -26,6 +26,7 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 import com.aifitness.chat.ChatModel;
+import com.aifitness.chat.JpegImage;
 import com.aifitness.chat.DailyQuota;
 import com.aifitness.nutrition.NutritionDtos.DayResponse;
 import com.aifitness.nutrition.NutritionDtos.EntryResponse;
@@ -58,7 +59,7 @@ public class NutritionController {
     /** @param image JPEG in base64 (anche con il prefisso "data:image/jpeg;base64,"), al massimo circa 2 MB */
     public record PhotoEstimateRequest(@NotBlank @Size(max = MAX_PHOTO_BASE64) String image, @Size(max = 300) String note) {}
 
-    static final int MAX_PHOTO_BASE64 = 2_800_000;
+    static final int MAX_PHOTO_BASE64 = JpegImage.MAX_BASE64;
 
     /** Pasti di un giorno con totali e obiettivi; senza {@code date} è oggi (fuso di Roma). */
     @GetMapping("/day")
@@ -113,36 +114,10 @@ public class NutritionController {
     /** Stima dalla foto del piatto: la foto va a Groq (con il consenso AI) e non viene salvata. */
     @PostMapping("/estimate/photo")
     public EstimateResponse estimatePhoto(@AuthenticationPrincipal Jwt jwt, @Valid @RequestBody PhotoEstimateRequest request) {
-        return estimates.estimatePhoto(userId(jwt), jpegBase64(request.image()), request.note());
+        return estimates.estimatePhoto(userId(jwt), JpegImage.base64(request.image()), request.note());
     }
 
-    /** Toglie l'eventuale prefisso e controlla che sia davvero un JPEG. */
-    static String jpegBase64(String image) {
-        String b64 = image.trim();
-        int comma = b64.indexOf(',');
-        if (b64.startsWith("data:")) {
-            if (comma < 0 || !b64.substring(0, comma).equals("data:image/jpeg;base64")) throw new InvalidImageException();
-            b64 = b64.substring(comma + 1);
-        }
-        byte[] bytes;
-        try {
-            bytes = java.util.Base64.getDecoder().decode(b64);
-        } catch (IllegalArgumentException e) {
-            throw new InvalidImageException();
-        }
-        if (bytes.length < 100 || (bytes[0] & 0xff) != 0xFF || (bytes[1] & 0xff) != 0xD8 || (bytes[2] & 0xff) != 0xFF) {
-            throw new InvalidImageException();
-        }
-        return b64;
-    }
-
-    static class InvalidImageException extends RuntimeException {
-        InvalidImageException() {
-            super("Invalid image");
-        }
-    }
-
-    @ExceptionHandler(InvalidImageException.class)
+    @ExceptionHandler(JpegImage.InvalidImageException.class)
     ResponseEntity<Map<String, Object>> invalidImage() {
         return ResponseEntity.badRequest().body(Map.of("error", "INVALID_IMAGE"));
     }

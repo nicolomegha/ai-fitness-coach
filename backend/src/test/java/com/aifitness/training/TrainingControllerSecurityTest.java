@@ -41,6 +41,7 @@ class TrainingControllerSecurityTest {
     @MockitoBean private PlanService plans;
     @MockitoBean private TrainingPreferencesService preferences;
     @MockitoBean private SessionPrepService prep;
+    @MockitoBean private PlanImportService imports;
 
     private static RequestPostProcessor user() {
         return jwt().jwt(t -> t.subject(USER_ID.toString()));
@@ -128,5 +129,41 @@ class TrainingControllerSecurityTest {
         mockMvc.perform(get("/api/v1/training/workouts?from=2024-01-01&to=2026-11-01").with(user())).andExpect(status().isBadRequest());
         mockMvc.perform(get("/api/v1/training/summary?weeks=0").with(user())).andExpect(status().isBadRequest());
         mockMvc.perform(get("/api/v1/training/summary?weeks=53").with(user())).andExpect(status().isBadRequest());
+    }
+    @Test
+    void importNeedsAPhotoOrTextAndHasReadableErrors() throws Exception {
+        var read = post("/api/v1/training/plan/import/read").with(user()).contentType(MediaType.APPLICATION_JSON);
+        mockMvc.perform(post("/api/v1/training/plan/import/read").contentType(MediaType.APPLICATION_JSON).content("{\"text\":\"Panca 4x10\"}"))
+            .andExpect(status().isUnauthorized());
+        mockMvc.perform(read.content("{}")).andExpect(status().isBadRequest());
+        mockMvc.perform(read.content("{\"text\":\"corto\"}")).andExpect(status().isBadRequest());
+        mockMvc.perform(read.content("{\"image\":\"data:image/png;base64,AAAA\"}"))
+            .andExpect(status().isBadRequest()).andExpect(jsonPath("$.error").value("INVALID_IMAGE"));
+        verifyNoInteractions(imports);
+
+        String text = "{\"text\":\"Giorno A: panca piana 4x10\"}";
+        doThrow(new PlanImportService.EmptyImportException()).when(imports).read(USER_ID, null, "Giorno A: panca piana 4x10");
+        mockMvc.perform(read.content(text)).andExpect(status().isUnprocessableEntity()).andExpect(jsonPath("$.error").value("PLAN_IMPORT_EMPTY"));
+        doThrow(new PlanImportService.ImportLimitException(300)).when(imports).read(USER_ID, null, "Giorno A: panca piana 4x10");
+        mockMvc.perform(read.content(text)).andExpect(status().isTooManyRequests())
+            .andExpect(header().string("Retry-After", "300")).andExpect(jsonPath("$.error").value("IMPORT_DAILY_LIMIT"));
+        doThrow(new ChatModel.ConsentRequiredException()).when(imports).read(USER_ID, null, "Giorno A: panca piana 4x10");
+        mockMvc.perform(read.content(text)).andExpect(status().isForbidden()).andExpect(jsonPath("$.error").value("AI_CONSENT_REQUIRED"));
+        doThrow(new ChatModel.NotConfiguredException()).when(imports).read(USER_ID, null, "Giorno A: panca piana 4x10");
+        mockMvc.perform(read.content(text)).andExpect(status().isServiceUnavailable()).andExpect(jsonPath("$.error").value("AI_NOT_CONFIGURED"));
+    }
+
+    @Test
+    void savingAnImportedPlanReturnsTheNewState() throws Exception {
+        String body = """
+            {"title":"Scheda","sessions":[{"day":1,"name":"A","exercises":[{"exerciseKey":"squat","name":"Squat","sets":4,"reps":"10","restSec":90}]}]}
+            """;
+        mockMvc.perform(post("/api/v1/training/plan/import").with(user()).contentType(MediaType.APPLICATION_JSON).content(body))
+            .andExpect(status().isCreated());
+        org.mockito.Mockito.verify(imports).save(eq(USER_ID), any(PlanContent.class));
+
+        doThrow(new PlanImportService.EmptyImportException()).when(imports).save(eq(USER_ID), any(PlanContent.class));
+        mockMvc.perform(post("/api/v1/training/plan/import").with(user()).contentType(MediaType.APPLICATION_JSON).content("{\"sessions\":[]}"))
+            .andExpect(status().isUnprocessableEntity());
     }
 }

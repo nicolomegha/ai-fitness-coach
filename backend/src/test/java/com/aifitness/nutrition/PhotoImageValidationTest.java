@@ -8,6 +8,8 @@ import java.util.Base64;
 
 import org.junit.jupiter.api.Test;
 
+import com.aifitness.chat.JpegImage;
+
 class PhotoImageValidationTest {
 
     private static String jpeg() {
@@ -22,15 +24,15 @@ class PhotoImageValidationTest {
     @Test
     void acceptsOnlyJpegWithOrWithoutDataPrefix() {
         String b64 = jpeg();
-        assertEquals(b64, NutritionController.jpegBase64(b64));
-        assertEquals(b64, NutritionController.jpegBase64("data:image/jpeg;base64," + b64));
+        assertEquals(b64, JpegImage.base64(b64));
+        assertEquals(b64, JpegImage.base64("data:image/jpeg;base64," + b64));
 
         byte[] png = new byte[200];
         png[0] = (byte) 0x89; png[1] = 'P'; png[2] = 'N'; png[3] = 'G';
         String pngB64 = Base64.getEncoder().encodeToString(png);
-        assertThrows(NutritionController.InvalidImageException.class, () -> NutritionController.jpegBase64(pngB64));
-        assertThrows(NutritionController.InvalidImageException.class, () -> NutritionController.jpegBase64("data:image/png;base64," + b64));
-        assertThrows(NutritionController.InvalidImageException.class, () -> NutritionController.jpegBase64("non è base64 !!"));
-        assertThrows(NutritionController.InvalidImageException.class, () -> NutritionController.jpegBase64("/9j/"));
+        assertThrows(JpegImage.InvalidImageException.class, () -> JpegImage.base64(pngB64));
+        assertThrows(JpegImage.InvalidImageException.class, () -> JpegImage.base64("data:image/png;base64," + b64));
+        assertThrows(JpegImage.InvalidImageException.class, () -> JpegImage.base64("non è base64 !!"));
+        assertThrows(JpegImage.InvalidImageException.class, () -> JpegImage.base64("/9j/"));
     }
 }

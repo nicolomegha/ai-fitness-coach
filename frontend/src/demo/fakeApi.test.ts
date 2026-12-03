@@ -54,4 +54,19 @@ describe('finto backend della demo', () => {
     await expect(api.get('/nutrition/foods/products/0000000000000')).rejects.toMatchObject({ response: { status: 404 } });
     await expect(api.get('/non-esiste')).rejects.toMatchObject({ response: { status: 404, data: { error: 'DEMO_NOT_AVAILABLE' } } });
   });
+
+  it('scheda della palestra: bozza di esempio, salvataggio come piano attivo e sessione pronta', async () => {
+    const { draft } = (await api.post('/training/plan/import/read', { text: 'Panca 4x10' })).data;
+    expect(draft.sessions.length).toBe(3);
+    const saved = await api.post('/training/plan/import', { ...draft, title: 'La mia scheda' });
+    expect(saved.status).toBe(201);
+    expect(saved.data.plan.source).toBe('IMPORT');
+    const prep = (await api.get('/training/plan/sessions/1', { params: { planId: saved.data.plan.id } })).data;
+    expect(prep.exercises[0].exerciseKey).toBe('bench-press');
+    expect(prep.exercises[0].last?.sets.length).toBeGreaterThan(0);
+    expect((await api.get('/overview')).data.week.next.planId).toBe(saved.data.plan.id);
+    await expect(api.post('/training/plan/import', { sessions: [] })).rejects.toMatchObject({ response: { status: 422 } });
+    // "Nuovo piano" riporta il piano di esempio.
+    expect((await api.post('/training/plan')).data.plan.source).not.toBe('IMPORT');
+  });
 });
