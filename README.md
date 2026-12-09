@@ -363,15 +363,3 @@ Playwright esegue nel browser vero, su desktop e su telefono (Pixel 7), il perco
 
 **CI su GitHub Actions** (`.github/workflows/ci.yml`): a ogni push su `main` e a ogni pull request partono tre job — *Backend* (`mvn verify`, con i test di integrazione), *Frontend* (test e build) e, se passano, *End-to-end* (PostgreSQL come servizio, backend dal jar, Playwright con Chromium). In caso di errore i report vengono allegati all'esecuzione.
 
-## Prossimi incrementi
-Piano per completare l'app (monitoraggio di allenamento e alimentazione sui dati reali):
-- ~~Fase 1: obiettivi giornalieri personalizzati~~ (fatta).
-- ~~Fase 2: diario alimentare, con ricerca alimenti su Open Food Facts e stima dei valori nutrizionali con l'AI da una descrizione libera~~ (fatta).
-- ~~Fase 3: diario allenamenti dettagliato (esercizi, serie, ripetizioni, carichi) con piano settimanale generato dal coach~~ (fatta).
-- ~~Fase 4: coach e chat che usano anche alimentazione e allenamenti; correzione del fabbisogno sul dato reale osservato~~ (fatta).
-- ~~Fase 5: dashboard unificata "Oggi" e "Settimana"~~ (fatta).
-
-Altro:
-1. ~~Rate limit su login e registrazione, verifica email, recupero password, sessioni con rinnovo~~ (fatto). ~~Limiti salvati nel database~~ (fatto).
-2. ~~Informativa privacy e consenso esplicito; esportazione ed eliminazione dei dati~~ (fatto; il testo dell'informativa va completato e verificato).
-3. Storico dei consigli e valutazione della loro qualità su un insieme di casi di prova (eval).
